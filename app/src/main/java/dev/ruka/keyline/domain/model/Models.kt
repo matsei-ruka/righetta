@@ -101,6 +101,23 @@ data class UserPreferences(
     val feedTopics: List<String> = emptyList(),
     val gestureExplained: Boolean = false,
     val disabledFeeds: Set<String> = emptySet(),
+    val themePreset: String = "",
+    val iconStyle: String = "",
+    val iconPack: String = "",
+    val chipShape: String = "",
+    val chipColor: Long = 0L,
+    val clockFont: String = "",
+    val uiFont: String = "",
+    val clockScale: Int = 100,
+    val bgKind: String = "",
+    val bgId: String = "",
+    val bgColor: Long = 0L,
+    val bgColor2: Long = 0L,
+    val themeDim: Int = -1,
+    val themeBlur: Int = -1,
+    val autoWallpaper: Boolean = false,
+    val systemWallpaper: Boolean = false,
+    val accentOverride: Long = 0L,
 ) {
     fun deck(panel: HomePanel): List<PlacedWidget> = when (panel) {
         HomePanel.Home -> widgets

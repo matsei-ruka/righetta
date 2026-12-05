@@ -8,4 +8,5 @@ sealed interface HostRequest {
     data object Calendar : HostRequest
     data object Usage : HostRequest
     data class UnknownSources(val intent: Intent) : HostRequest
+    data object PickWallpaper : HostRequest
 }

@@ -77,11 +77,8 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
                                 subtitle = app.subtitle,
                                 selected = index == selected,
                                 pinned = app.key in pinnedKeys,
-                                icon = if (state.preferences.showIcons) {
-                                    rememberAppIcon(app.packageName, app.activityName)
-                                } else {
-                                    null
-                                },
+                                packageName = app.packageName,
+                                activityName = app.activityName,
                                 onClick = { actions.onResultClick(index) },
                                 onLongClick = { actions.onResultLongClick(index) },
                             )

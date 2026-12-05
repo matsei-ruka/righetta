@@ -239,6 +239,44 @@ class LauncherViewModel(
                 }
             }
             is Effect.RemoveFeed -> persist(current, outcome.state) { preferencesRepository.removeFeed(effect.index) }
+            is Effect.ApplyPreset -> {
+                val preset = dev.ruka.keyline.domain.theme.ThemePreset.entries.getOrNull(effect.index) ?: return
+                val cleared = current.preferences.copy(
+                    themePreset = preset.name,
+                    iconStyle = "",
+                    clockFont = "",
+                    uiFont = "",
+                    chipShape = "",
+                    chipColor = 0L,
+                    bgKind = "",
+                    bgId = "",
+                    accentOverride = 0L,
+                    themeDim = -1,
+                    themeBlur = -1,
+                )
+                _state.value = recompute(current.copy(nav = outcome.state, preferences = cleared, notice = null))
+                viewModelScope.launch {
+                    try {
+                        preferencesRepository.saveTheme(cleared)
+                        if (cleared.systemWallpaper) pushSystemWallpaper(cleared)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Throwable) {
+                        _state.value = _state.value.copy(notice = Notice.SaveFailed)
+                    }
+                }
+            }
+            is Effect.AdjustTheme -> adjustTheme(current, outcome.state, effect.row, effect.delta)
+            Effect.PickWallpaper -> {
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                _requests.tryEmit(HostRequest.PickWallpaper)
+            }
+            Effect.PushSystemWallpaper -> {
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                viewModelScope.launch {
+                    runCatching { pushSystemWallpaper(current.preferences) }
+                }
+            }
             is Effect.SetCatalogFeed -> {
                 val source = dev.ruka.keyline.domain.news.FeedCatalog.sources.getOrNull(effect.index)
                 if (source != null) {
@@ -491,6 +529,174 @@ class LauncherViewModel(
     override fun onFeedRow(index: Int) {
         _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Feeds, feedRow = index))
         onCommand(dev.ruka.keyline.domain.input.KeyCommand.Confirm)
+    }
+
+    override fun showThemes() {
+        val preset = dev.ruka.keyline.domain.theme.ThemePresets.resolve(_state.value.preferences).preset
+        _state.value = _state.value.copy(
+            nav = _state.value.nav.copy(page = Page.Themes, themeIndex = preset.ordinal, themeCustomFocus = false),
+        )
+    }
+
+    override fun showThemeCustom() {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.ThemeCustom, themeRow = 0))
+    }
+
+    override fun onThemeFocused(index: Int) {
+        if (_state.value.nav.themeIndex == index) return
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(themeIndex = index))
+    }
+
+    override fun applyTheme(index: Int) {
+        if (_state.value.nav.page == Page.Themes) {
+            val preset = dev.ruka.keyline.domain.theme.ThemePreset.entries.getOrNull(index) ?: return
+            val cleared = _state.value.preferences.copy(
+                themePreset = preset.name,
+                iconStyle = "",
+                clockFont = "",
+                uiFont = "",
+                chipShape = "",
+                chipColor = 0L,
+                bgKind = "",
+                bgId = "",
+                accentOverride = 0L,
+                themeDim = -1,
+                themeBlur = -1,
+            )
+            _state.value = _state.value.copy(preferences = cleared, nav = _state.value.nav.copy(themeIndex = index))
+            viewModelScope.launch {
+                runCatching {
+                    preferencesRepository.saveTheme(cleared)
+                    if (cleared.systemWallpaper) pushSystemWallpaper(cleared)
+                }
+            }
+        }
+    }
+
+    override fun onBuiltinWallpaper(id: String) {
+        val preset = dev.ruka.keyline.domain.theme.ThemePresets.resolve(_state.value.preferences).preset.name
+        val next = _state.value.preferences.copy(
+            themePreset = preset,
+            bgKind = dev.ruka.keyline.domain.theme.BgKind.BuiltIn.name,
+            bgId = id,
+        )
+        _state.value = _state.value.copy(preferences = next)
+        viewModelScope.launch { runCatching { preferencesRepository.saveTheme(next) } }
+    }
+
+    override fun onThemeAdjust(row: Int, delta: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.ThemeCustom, themeRow = row))
+        adjustTheme(_state.value, _state.value.nav, row, delta)
+    }
+
+    private fun adjustTheme(current: LauncherUiState, nav: NavState, row: Int, delta: Int) {
+        val look = dev.ruka.keyline.domain.theme.ThemePresets.resolve(current.preferences)
+        val packs = current.iconPacks
+        var next = current.preferences.copy(themePreset = look.preset.name)
+        next = when (row) {
+            0 -> {
+                val styles = dev.ruka.keyline.domain.theme.IconStyle.entries
+                val index = styles.indexOf(look.iconStyle).let { if (it < 0) 0 else it }
+                val picked = styles[(index + delta).floorMod(styles.size)]
+                val pack = if (picked == dev.ruka.keyline.domain.theme.IconStyle.Pack) {
+                    packs.getOrNull(((packs.indexOfFirst { it.packageName == next.iconPack } + delta).floorMod(packs.size.coerceAtLeast(1))))?.packageName.orEmpty()
+                } else {
+                    ""
+                }
+                next.copy(iconStyle = picked.name, iconPack = pack)
+            }
+            1 -> {
+                val shapes = dev.ruka.keyline.domain.theme.ChipShape.entries
+                val index = shapes.indexOf(look.chipShape).coerceAtLeast(0)
+                next.copy(chipShape = shapes[(index + delta).floorMod(shapes.size)].name)
+            }
+            2 -> next.copy(clockFont = cycleFont(look.clockFont, delta))
+            3 -> next.copy(uiFont = cycleFont(look.uiFont, delta))
+            4 -> next.copy(clockScale = (current.preferences.clockScale.coerceIn(80, 140) + delta * 5).coerceIn(80, 140))
+            5 -> {
+                val kinds = dev.ruka.keyline.domain.theme.BgKind.entries
+                val index = kinds.indexOf(look.bgKind).coerceAtLeast(0)
+                next.copy(bgKind = kinds[(index + delta).floorMod(kinds.size)].name)
+            }
+            6 -> {
+                val ids = dev.ruka.keyline.ui.home.builtinWallpapers
+                val index = ids.indexOf(look.wallpaperId).coerceAtLeast(0)
+                if (look.bgKind == dev.ruka.keyline.domain.theme.BgKind.Gallery && delta > 0) {
+                    _requests.tryEmit(HostRequest.PickWallpaper)
+                    next
+                } else {
+                    next.copy(bgKind = dev.ruka.keyline.domain.theme.BgKind.BuiltIn.name, bgId = ids[(index + delta).floorMod(ids.size)])
+                }
+            }
+            7 -> next.copy(themeDim = ((if (current.preferences.themeDim >= 0) current.preferences.themeDim else (look.dim * 100).toInt()) + delta * 5).coerceIn(0, 80))
+            8 -> next.copy(themeBlur = ((if (current.preferences.themeBlur >= 0) current.preferences.themeBlur else look.blur.toInt()) + delta * 4).coerceIn(0, 24))
+            9 -> next.copy(autoWallpaper = !look.autoWallpaper)
+            10 -> {
+                val enabled = !look.systemWallpaper
+                if (enabled) viewModelScope.launch { runCatching { pushSystemWallpaper(next.copy(systemWallpaper = true)) } }
+                next.copy(systemWallpaper = enabled)
+            }
+            else -> {
+                val accents = dev.ruka.keyline.domain.model.Accent.entries
+                val accentNow = accents.firstOrNull { it.argb == current.preferences.accentOverride } ?: accents.first()
+                val picked = accents[(accents.indexOf(accentNow) + delta).floorMod(accents.size)]
+                next.copy(accentOverride = picked.argb)
+            }
+        }
+        _state.value = recompute(current.copy(nav = nav, preferences = next, notice = null))
+        viewModelScope.launch {
+            runCatching { preferencesRepository.saveTheme(next) }
+        }
+    }
+
+    private fun Int.floorMod(size: Int): Int = if (size <= 0) 0 else ((this % size) + size) % size
+
+    private fun cycleFont(current: dev.ruka.keyline.domain.theme.FontChoice, delta: Int): String {
+        val fonts = dev.ruka.keyline.domain.theme.FontChoice.entries
+        val index = fonts.indexOf(current).coerceAtLeast(0)
+        return fonts[(index + delta).floorMod(fonts.size)].name
+    }
+
+    private fun pushSystemWallpaper(prefs: UserPreferences) {
+        val look = dev.ruka.keyline.domain.theme.ThemePresets.resolve(prefs.copy(systemWallpaper = true))
+        val bitmap = when (look.bgKind) {
+            dev.ruka.keyline.domain.theme.BgKind.Gallery -> {
+                val file = java.io.File(app.filesDir, "wallpapers/custom.jpg")
+                if (!file.exists()) null else android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+            }
+            dev.ruka.keyline.domain.theme.BgKind.Solid, dev.ruka.keyline.domain.theme.BgKind.Gradient -> {
+                val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(look.bgColor.toInt())
+                bmp
+            }
+            else -> {
+                val res = dev.ruka.keyline.ui.home.wallpaperRes(look.wallpaperId)
+                android.graphics.BitmapFactory.decodeResource(app.resources, res)
+            }
+        } ?: return
+        val manager = android.app.WallpaperManager.getInstance(app)
+        val which = android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK
+        manager.setBitmap(bitmap, null, true, which)
+    }
+
+    fun onWallpaperPicked(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(app.filesDir, "wallpapers").apply { mkdirs() }
+                val dest = java.io.File(dir, "custom.jpg")
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                }
+                val next = _state.value.preferences.copy(
+                    themePreset = dev.ruka.keyline.domain.theme.ThemePresets.resolve(_state.value.preferences).preset.name,
+                    bgKind = dev.ruka.keyline.domain.theme.BgKind.Gallery.name,
+                    bgId = "custom",
+                )
+                preferencesRepository.saveTheme(next)
+                _state.value = _state.value.copy(preferences = next)
+                if (next.systemWallpaper) pushSystemWallpaper(next)
+            }
+        }
     }
 
     override fun reportHomeFit(count: Int) {

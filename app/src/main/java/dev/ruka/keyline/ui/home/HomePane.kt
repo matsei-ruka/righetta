@@ -70,6 +70,7 @@ import dev.ruka.keyline.ui.components.AppRow
 import dev.ruka.keyline.ui.components.TextAction
 import dev.ruka.keyline.ui.components.rememberAppIcon
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
+import dev.ruka.keyline.ui.theme.LocalLook
 import dev.ruka.keyline.ui.theme.keylineText
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -111,7 +112,7 @@ fun HomePane(
         actions.setKeyOverlay { command ->
             when (command) {
                 KeyCommand.Up, KeyCommand.Down -> {
-                    menuIndex.intValue = if (menuIndex.intValue == 0) 1 else 0
+                    menuIndex.intValue = (menuIndex.intValue + 1) % 3
                     true
                 }
                 KeyCommand.Confirm -> {
@@ -270,11 +271,9 @@ fun HomePane(
                             selected = state.nav.eventFocus < 0 && index == appSelection,
                             compact = true,
                             pinned = app.key in pinnedKeys,
-                            icon = forcedIcon ?: if (state.preferences.showIcons) {
-                                rememberAppIcon(app.packageName, app.activityName)
-                            } else {
-                                null
-                            },
+                            icon = forcedIcon,
+                            packageName = app.packageName,
+                            activityName = app.activityName,
                             onClick = { actions.onPinClick(index) },
                             onLongClick = { actions.onPinLongClick(index) },
                         )
@@ -329,12 +328,10 @@ private fun Modifier.centerSwipes(onSwipeDown: () -> Unit, onSwipeUp: () -> Unit
     }
 
 private fun chooseMenu(index: Int, editing: Boolean, actions: LauncherActions) {
-    if (index == 0) {
-        actions.showSettings()
-    } else if (editing) {
-        actions.onCommand(KeyCommand.Insert)
-    } else {
-        actions.onCommand(KeyCommand.EditWidgets)
+    when (index) {
+        0 -> actions.showSettings()
+        2 -> actions.showThemes()
+        else -> if (editing) actions.onCommand(KeyCommand.Insert) else actions.onCommand(KeyCommand.EditWidgets)
     }
 }
 
@@ -342,7 +339,7 @@ private fun chooseMenu(index: Int, editing: Boolean, actions: LauncherActions) {
 fun HomeMenuOverlay(request: HomeMenuRequest) {
     val colors = LocalKeylineColors.current
     val second = stringResource(if (request.editing) R.string.menu_add else R.string.menu_widgets)
-    val labels = listOf(stringResource(R.string.menu_settings), second)
+    val labels = listOf(stringResource(R.string.menu_settings), second, stringResource(R.string.menu_themes))
     val dismiss = remember { MutableInteractionSource() }
     Box(
         Modifier
@@ -358,7 +355,7 @@ fun HomeMenuOverlay(request: HomeMenuRequest) {
             verticalArrangement = Arrangement.Center,
         ) {
             labels.forEachIndexed { index, label ->
-                if (index > 0) Spacer(Modifier.height(56.dp))
+                if (index > 0) Spacer(Modifier.height(28.dp))
                 MenuLine(
                     label = label,
                     selected = index == request.selected,
@@ -525,7 +522,12 @@ fun ClockFace(
             modifier = Modifier
                 .semantics { heading() }
                 .then(if (openTime != null) Modifier.clickable { openTime() } else Modifier),
-            style = keylineText(colors.foreground, timeSize, FontWeight.Bold).copy(
+            style = keylineText(
+                colors.foreground,
+                (timeSize.value * LocalLook.current.look.clockScale).sp,
+                FontWeight.Bold,
+                family = LocalLook.current.clockFamily,
+            ).copy(
                 fontFeatureSettings = "tnum",
                 lineHeight = timeLine,
             ),

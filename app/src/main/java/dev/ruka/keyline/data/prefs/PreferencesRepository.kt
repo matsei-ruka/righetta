@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -172,6 +173,32 @@ class PreferencesRepository internal constructor(
         }
     }
 
+    suspend fun saveTheme(next: UserPreferences) {
+        val look = dev.ruka.keyline.domain.theme.ThemePresets.resolve(next)
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_PRESET] = next.themePreset
+            prefs[Keys.ICON_STYLE] = next.iconStyle
+            prefs[Keys.ICON_PACK] = next.iconPack
+            prefs[Keys.CHIP_SHAPE] = next.chipShape
+            prefs[Keys.CHIP_COLOR] = next.chipColor
+            prefs[Keys.CLOCK_FONT] = next.clockFont
+            prefs[Keys.UI_FONT] = next.uiFont
+            prefs[Keys.CLOCK_SCALE] = next.clockScale
+            prefs[Keys.BG_KIND] = next.bgKind
+            prefs[Keys.BG_ID] = next.bgId
+            prefs[Keys.BG_COLOR] = next.bgColor
+            prefs[Keys.BG_COLOR_2] = next.bgColor2
+            prefs[Keys.THEME_DIM] = next.themeDim
+            prefs[Keys.THEME_BLUR] = next.themeBlur
+            prefs[Keys.AUTO_WALLPAPER] = next.autoWallpaper
+            prefs[Keys.SYSTEM_WALLPAPER] = next.systemWallpaper
+            prefs[Keys.ACCENT_OVERRIDE] = next.accentOverride
+            prefs[Keys.THEME] = if (look.palette.dark) ThemeMode.Dark.name else ThemeMode.Light.name
+            prefs[Keys.WALLPAPER] = look.bgKind != dev.ruka.keyline.domain.theme.BgKind.Solid
+            prefs[Keys.ICONS] = look.iconStyle != dev.ruka.keyline.domain.theme.IconStyle.TextOnly
+        }
+    }
+
     suspend fun setCatalogEnabled(id: String, enabled: Boolean) {
         dataStore.edit { prefs ->
             val known = dev.ruka.keyline.domain.news.FeedCatalog.sources.map { it.id }.toSet()
@@ -266,6 +293,23 @@ class PreferencesRepository internal constructor(
         feedTopics = lines(this[Keys.TOPICS]),
         gestureExplained = this[Keys.GESTURE_EXPLAINED] ?: false,
         disabledFeeds = lines(this[Keys.FEED_DISABLED]).toSet(),
+        themePreset = this[Keys.THEME_PRESET].orEmpty(),
+        iconStyle = this[Keys.ICON_STYLE].orEmpty(),
+        iconPack = this[Keys.ICON_PACK].orEmpty(),
+        chipShape = this[Keys.CHIP_SHAPE].orEmpty(),
+        chipColor = this[Keys.CHIP_COLOR] ?: 0L,
+        clockFont = this[Keys.CLOCK_FONT].orEmpty(),
+        uiFont = this[Keys.UI_FONT].orEmpty(),
+        clockScale = this[Keys.CLOCK_SCALE] ?: 100,
+        bgKind = this[Keys.BG_KIND].orEmpty(),
+        bgId = this[Keys.BG_ID].orEmpty(),
+        bgColor = this[Keys.BG_COLOR] ?: 0L,
+        bgColor2 = this[Keys.BG_COLOR_2] ?: 0L,
+        themeDim = this[Keys.THEME_DIM] ?: -1,
+        themeBlur = this[Keys.THEME_BLUR] ?: -1,
+        autoWallpaper = this[Keys.AUTO_WALLPAPER] ?: false,
+        systemWallpaper = this[Keys.SYSTEM_WALLPAPER] ?: false,
+        accentOverride = this[Keys.ACCENT_OVERRIDE] ?: 0L,
     )
 
     private fun lines(raw: String?): List<String> =
@@ -293,6 +337,23 @@ class PreferencesRepository internal constructor(
         val FEEDS = stringPreferencesKey("feed_urls")
         val TOPICS = stringPreferencesKey("feed_topics")
         val FEED_DISABLED = stringPreferencesKey("feed_disabled")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val ICON_STYLE = stringPreferencesKey("theme_icon_style")
+        val ICON_PACK = stringPreferencesKey("theme_icon_pack")
+        val CHIP_SHAPE = stringPreferencesKey("theme_chip_shape")
+        val CHIP_COLOR = longPreferencesKey("theme_chip_color")
+        val CLOCK_FONT = stringPreferencesKey("theme_clock_font")
+        val UI_FONT = stringPreferencesKey("theme_ui_font")
+        val CLOCK_SCALE = intPreferencesKey("theme_clock_scale")
+        val BG_KIND = stringPreferencesKey("theme_bg_kind")
+        val BG_ID = stringPreferencesKey("theme_bg_id")
+        val BG_COLOR = longPreferencesKey("theme_bg_color")
+        val BG_COLOR_2 = longPreferencesKey("theme_bg_color_2")
+        val THEME_DIM = intPreferencesKey("theme_dim")
+        val THEME_BLUR = intPreferencesKey("theme_blur")
+        val AUTO_WALLPAPER = booleanPreferencesKey("theme_auto_wallpaper")
+        val SYSTEM_WALLPAPER = booleanPreferencesKey("theme_system_wallpaper")
+        val ACCENT_OVERRIDE = longPreferencesKey("theme_accent_override")
         val GESTURE_EXPLAINED = booleanPreferencesKey("gesture_explained")
     }
 }

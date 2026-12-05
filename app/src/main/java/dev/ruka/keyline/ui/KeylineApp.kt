@@ -50,9 +50,14 @@ import dev.ruka.keyline.ui.settings.FeedsPane
 import dev.ruka.keyline.ui.settings.GesturesPane
 import dev.ruka.keyline.ui.settings.HiddenPane
 import dev.ruka.keyline.ui.settings.SettingsPane
-import dev.ruka.keyline.ui.theme.KeylineFont
+import dev.ruka.keyline.domain.theme.ThemePresets
+import dev.ruka.keyline.ui.home.ThemeCustomizePane
+import dev.ruka.keyline.ui.home.ThemePickerPane
+import dev.ruka.keyline.ui.theme.AppFonts
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
-import dev.ruka.keyline.ui.theme.keylineColors
+import dev.ruka.keyline.ui.theme.LocalLook
+import dev.ruka.keyline.ui.theme.LookBundle
+import dev.ruka.keyline.ui.theme.colorsFrom
 import dev.ruka.keyline.ui.theme.keylineText
 import dev.ruka.keyline.ui.widget.HostedWidget
 import dev.ruka.keyline.ui.widget.WidgetPickerPane
@@ -64,8 +69,10 @@ fun KeylineApp(
     actions: LauncherActions,
     widgetHost: KeylineAppWidgetHost,
 ) {
-    val colors = remember(state.preferences.accent, state.preferences.theme) {
-        keylineColors(state.preferences.accent, state.preferences.theme)
+    val look = remember(state.preferences) { ThemePresets.resolve(state.preferences) }
+    val colors = remember(look) { colorsFrom(look.palette) }
+    val fonts = remember(look) {
+        LookBundle(look, AppFonts.family(look.uiFont), AppFonts.family(look.clockFont))
     }
     val activity = LocalContext.current as? Activity
     SideEffect {
@@ -81,6 +88,7 @@ fun KeylineApp(
     }
     CompositionLocalProvider(
         LocalKeylineColors provides colors,
+        LocalLook provides fonts,
         LocalDensity provides scaled,
     ) {
         BackHandler { actions.onCommand(KeyCommand.Back) }
@@ -128,6 +136,8 @@ fun KeylineApp(
                         Page.Settings -> SettingsPane(state, actions)
                         Page.Gestures -> GesturesPane(state, actions)
                         Page.Feeds -> FeedsPane(state, actions)
+                        Page.Themes -> ThemePickerPane(state, actions)
+                        Page.ThemeCustom -> ThemeCustomizePane(state, actions)
                         Page.Hidden -> HiddenPane(state, actions)
                         Page.Actions -> ActionsPane(state, actions)
                     }
@@ -193,6 +203,8 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
         Page.Settings -> R.string.hint_settings
         Page.Gestures -> R.string.hint_settings
         Page.Feeds -> R.string.hint_settings
+        Page.Themes -> R.string.hint_themes
+        Page.ThemeCustom -> R.string.hint_settings
         Page.Hidden -> R.string.hint_hidden
         Page.Actions -> R.string.hint_actions
     }
@@ -211,7 +223,7 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
                 color = messageColor,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
-                fontFamily = KeylineFont.family,
+                fontFamily = LocalLook.current.uiFamily,
             ),
         )
         Row(
@@ -237,7 +249,7 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
                     TextAction(stringResource(R.string.nav_home), actions::showHome)
                     TextAction(stringResource(R.string.nav_settings), actions::showSettings)
                 }
-                Page.Settings, Page.Hidden, Page.Gestures, Page.Feeds -> {
+                Page.Settings, Page.Hidden, Page.Gestures, Page.Feeds, Page.Themes, Page.ThemeCustom -> {
                     TextAction(stringResource(R.string.nav_home), actions::showHome)
                     TextAction(stringResource(R.string.nav_apps), actions::showApps)
                 }

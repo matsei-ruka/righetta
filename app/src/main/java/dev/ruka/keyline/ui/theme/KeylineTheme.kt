@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -8,6 +9,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import dev.ruka.keyline.domain.model.Accent
 import dev.ruka.keyline.domain.model.ThemeMode
+import dev.ruka.keyline.domain.theme.Palette
+import dev.ruka.keyline.domain.theme.ResolvedLook
+import dev.ruka.keyline.domain.theme.ThemePresets
 
 /**
  * System sans for now. Replace [family] when a branded face is added;
@@ -52,15 +56,41 @@ fun keylineColors(accent: Accent, theme: ThemeMode = ThemeMode.Dark): KeylineCol
     }
 }
 
+@Composable
 fun keylineText(
     color: Color,
     size: TextUnit,
     weight: FontWeight = FontWeight.Normal,
+    family: FontFamily? = null,
 ): TextStyle = TextStyle(
     color = color,
     fontSize = size,
     fontWeight = weight,
-    fontFamily = KeylineFont.family,
+    fontFamily = family ?: LocalLook.current.uiFamily,
+)
+
+fun colorsFrom(palette: Palette): KeylineColors = KeylineColors(
+    background = Color(palette.background),
+    foreground = Color(palette.foreground),
+    secondary = Color(palette.secondary),
+    tertiary = Color(palette.tertiary),
+    hairline = Color(palette.hairline),
+    accent = Color(palette.accent),
+    dark = palette.dark,
 )
 
 val LocalKeylineColors = staticCompositionLocalOf { keylineColors(Accent.Amber) }
+
+val LocalLook = staticCompositionLocalOf {
+    ThemePresets.resolve(
+        dev.ruka.keyline.domain.model.UserPreferences(),
+    ).let { look ->
+        LookBundle(look, FontFamily.SansSerif, FontFamily.SansSerif)
+    }
+}
+
+data class LookBundle(
+    val look: ResolvedLook,
+    val uiFamily: FontFamily,
+    val clockFamily: FontFamily,
+)

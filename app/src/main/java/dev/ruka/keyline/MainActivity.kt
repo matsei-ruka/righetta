@@ -58,6 +58,12 @@ class MainActivity : ComponentActivity() {
         viewModel.onConfigureResult(result.resultCode == RESULT_OK)
     }
 
+    private val pickWallpaper = registerForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) viewModel.onWallpaperPicked(uri)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyTransparentSystemBars(darkIcons = false)
@@ -70,6 +76,11 @@ class MainActivity : ComponentActivity() {
                         is HostRequest.Bind -> bindWidget.launch(request.intent)
                         is HostRequest.Configure -> configureWidget.launch(request.intent)
                         is HostRequest.UnknownSources -> startActivity(request.intent)
+                        HostRequest.PickWallpaper -> pickWallpaper.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
                     }
                 }
             }

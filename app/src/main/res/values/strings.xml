@@ -47,6 +47,9 @@
     <string name="settings_grid">App grid</string>
     <string name="settings_gestures">Gestures</string>
     <string name="settings_feeds">Feeds</string>
+    <string name="settings_themes">Themes</string>
+    <string name="menu_themes">Themes</string>
+    <string name="hint_themes">Left and right move. Enter applies.</string>
     <string name="gestures_title">Gestures</string>
     <string name="gestures_body">Left and right change the highlighted gesture. Alt+Left and Alt+Right, or [ and ], move between panels. Esc returns to the clock.</string>
     <string name="gesture_swipe_down">Swipe down</string>

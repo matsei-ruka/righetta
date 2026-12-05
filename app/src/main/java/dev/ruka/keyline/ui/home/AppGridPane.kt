@@ -33,8 +33,10 @@ import dev.ruka.keyline.R
 import dev.ruka.keyline.domain.widget.PlacedWidget
 import dev.ruka.keyline.ui.LauncherActions
 import dev.ruka.keyline.ui.LauncherUiState
-import dev.ruka.keyline.ui.components.rememberAppIcon
+import dev.ruka.keyline.domain.theme.IconStyle
+import dev.ruka.keyline.ui.components.ThemedIcon
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
+import dev.ruka.keyline.ui.theme.LocalLook
 import dev.ruka.keyline.ui.theme.keylineText
 
 @Composable
@@ -63,20 +65,8 @@ fun AppGridPane(
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val icon = previewIcon ?: rememberAppIcon(app.packageName, app.activityName)
-                    if (icon != null) {
-                        Image(
-                            icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)),
-                        )
-                    } else {
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.accent.copy(alpha = 0.35f)),
-                        )
+                    if (LocalLook.current.look.iconStyle != IconStyle.TextOnly) {
+                        ThemedIcon(app.packageName, app.activityName, 44.dp, preview = previewIcon, padEnd = false)
                     }
                     Spacer(Modifier.height(6.dp))
                     BasicText(
@@ -97,7 +87,11 @@ fun AppGridPane(
                     detectTapGestures(onLongPress = {
                         onMenu(HomeMenuRequest(false, 0, { index ->
                             onMenu(null)
-                            if (index == 0) actions.showSettings() else actions.onCommand(dev.ruka.keyline.domain.input.KeyCommand.EditWidgets)
+                            when (index) {
+                                0 -> actions.showSettings()
+                                2 -> actions.showThemes()
+                                else -> actions.onCommand(dev.ruka.keyline.domain.input.KeyCommand.EditWidgets)
+                            }
                         }, { onMenu(null) }))
                     })
                 },

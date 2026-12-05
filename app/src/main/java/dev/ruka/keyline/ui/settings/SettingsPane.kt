@@ -138,6 +138,7 @@ private fun settingsLabel(row: Int): String = when (row) {
     SettingsRows.GRID_COUNT -> stringResource(R.string.settings_grid)
     SettingsRows.GESTURES -> stringResource(R.string.settings_gestures)
     SettingsRows.FEEDS -> stringResource(R.string.settings_feeds)
+    SettingsRows.THEMES -> stringResource(R.string.settings_themes)
     else -> ""
 }
 
@@ -163,6 +164,7 @@ private fun settingsValue(state: LauncherUiState, row: Int): String = when (row)
     SettingsRows.USAGE -> stringResource(if (state.usageGranted) R.string.value_on else R.string.value_off)
     SettingsRows.AUTO_UPDATE -> stringResource(if (state.preferences.autoUpdateCheck) R.string.value_on else R.string.value_off)
     SettingsRows.GRID_COUNT -> state.preferences.gridCount.toString()
+    SettingsRows.THEMES -> dev.ruka.keyline.domain.theme.ThemePresets.resolve(state.preferences).preset.name
     else -> ""
 }
 

@@ -42,6 +42,7 @@ data class LauncherUiState(
     val newsOffline: Boolean = false,
     val gestureHint: Boolean = false,
     val homeFit: Int = dev.ruka.keyline.domain.home.FrequentApps.MAX_COUNT,
+    val iconPacks: List<dev.ruka.keyline.data.icons.IconPackInfo> = emptyList(),
 )
 
 interface LauncherActions {
@@ -85,4 +86,10 @@ interface LauncherActions {
     fun dismissGestureHint() {}
     fun openAccessibilitySettings() {}
     fun reportHomeFit(count: Int) {}
+    fun showThemes() {}
+    fun showThemeCustom() {}
+    fun onThemeFocused(index: Int) {}
+    fun applyTheme(index: Int) {}
+    fun onThemeAdjust(row: Int, delta: Int) {}
+    fun onBuiltinWallpaper(id: String) {}
 }

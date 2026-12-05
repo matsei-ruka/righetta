@@ -16,6 +16,8 @@ enum class Page {
     WidgetPicker,
     Gestures,
     Feeds,
+    Themes,
+    ThemeCustom,
 }
 
 enum class HomePanel {
@@ -38,7 +40,8 @@ object SettingsRows {
     const val GRID_COUNT = 10
     const val GESTURES = 11
     const val FEEDS = 12
-    const val COUNT = 13
+    const val THEMES = 13
+    const val COUNT = 14
 }
 
 object ActionRows {
@@ -68,6 +71,9 @@ data class NavState(
     val feedQuery: String = "",
     val feedAdding: Boolean = false,
     val feedTopic: Boolean = false,
+    val themeIndex: Int = 0,
+    val themeCustomFocus: Boolean = false,
+    val themeRow: Int = 0,
 )
 
 data class NavContext(
@@ -108,6 +114,10 @@ sealed interface Effect {
     data class CommitFeed(val text: String, val topic: Boolean) : Effect
     data class RemoveFeed(val index: Int) : Effect
     data class SetCatalogFeed(val index: Int, val enabled: Boolean?) : Effect
+    data class ApplyPreset(val index: Int) : Effect
+    data class AdjustTheme(val row: Int, val delta: Int) : Effect
+    data object PickWallpaper : Effect
+    data object PushSystemWallpaper : Effect
     data class MoveWidget(val index: Int, val delta: Int) : Effect
     data class RemoveWidget(val index: Int) : Effect
     data class ResizeWidget(val index: Int) : Effect
@@ -135,6 +145,42 @@ object NavReducer {
             Page.WidgetPicker -> reducePicker(state, command, context)
             Page.Gestures -> reduceGestures(state, command)
             Page.Feeds -> reduceFeeds(state, command, context)
+            Page.Themes -> reduceThemes(state, command)
+            Page.ThemeCustom -> reduceThemeCustom(state, command)
+        }
+    }
+
+    private fun reduceThemes(state: NavState, command: KeyCommand): NavOutcome {
+        val last = dev.ruka.keyline.domain.theme.ThemePreset.entries.lastIndex
+        return when (command) {
+            KeyCommand.Left -> NavOutcome(state.copy(themeIndex = (state.themeIndex - 1).coerceIn(0, last), themeCustomFocus = false), Effect.None)
+            KeyCommand.Right -> NavOutcome(state.copy(themeIndex = (state.themeIndex + 1).coerceIn(0, last), themeCustomFocus = false), Effect.None)
+            KeyCommand.Down -> NavOutcome(state.copy(themeCustomFocus = true), Effect.None)
+            KeyCommand.Up -> NavOutcome(state.copy(themeCustomFocus = false), Effect.None)
+            KeyCommand.Confirm -> if (state.themeCustomFocus) {
+                NavOutcome(state.copy(page = Page.ThemeCustom, themeRow = 0), Effect.None)
+            } else {
+                NavOutcome(state, Effect.ApplyPreset(state.themeIndex))
+            }
+            KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = SettingsRows.THEMES), Effect.None)
+            else -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceThemeCustom(state: NavState, command: KeyCommand): NavOutcome {
+        val rows = 12
+        return when (command) {
+            KeyCommand.Up -> NavOutcome(state.copy(themeRow = (state.themeRow - 1).clampIndex(rows)), Effect.None)
+            KeyCommand.Down -> NavOutcome(state.copy(themeRow = (state.themeRow + 1).clampIndex(rows)), Effect.None)
+            KeyCommand.Left -> NavOutcome(state, Effect.AdjustTheme(state.themeRow, -1))
+            KeyCommand.Right -> NavOutcome(state, Effect.AdjustTheme(state.themeRow, 1))
+            KeyCommand.Confirm -> when (state.themeRow) {
+                6 -> NavOutcome(state, Effect.PickWallpaper)
+                10 -> NavOutcome(state, Effect.AdjustTheme(state.themeRow, 1))
+                else -> NavOutcome(state, Effect.AdjustTheme(state.themeRow, 1))
+            }
+            KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Themes), Effect.None)
+            else -> NavOutcome(state, Effect.None)
         }
     }
 
@@ -227,6 +273,7 @@ object NavReducer {
                 SettingsRows.GRID_COUNT -> NavOutcome(state, Effect.CycleGridCount(1))
                 SettingsRows.GESTURES -> NavOutcome(state.copy(page = Page.Gestures, gestureRow = 0), Effect.None)
                 SettingsRows.FEEDS -> NavOutcome(state.copy(page = Page.Feeds, feedRow = 0, feedQuery = "", feedAdding = false), Effect.None)
+                SettingsRows.THEMES -> NavOutcome(state.copy(page = Page.Themes, themeCustomFocus = false), Effect.None)
                 SettingsRows.HIDDEN -> NavOutcome(
                     state.copy(page = Page.Hidden, hiddenSelection = 0),
                     Effect.None,

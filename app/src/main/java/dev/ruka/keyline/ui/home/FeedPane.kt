@@ -130,7 +130,11 @@ fun FeedPane(
                                 selected = 0,
                                 onChoose = { index ->
                                     onMenu(null)
-                                    if (index == 0) actions.showSettings() else actions.onCommand(KeyCommand.EditWidgets)
+                                    when (index) {
+                                        0 -> actions.showSettings()
+                                        2 -> actions.showThemes()
+                                        else -> actions.onCommand(KeyCommand.EditWidgets)
+                                    }
                                 },
                                 onDismiss = { onMenu(null) },
                             ),

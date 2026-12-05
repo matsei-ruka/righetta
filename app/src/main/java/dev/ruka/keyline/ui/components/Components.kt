@@ -38,7 +38,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import dev.ruka.keyline.ui.theme.KeylineFont
+import dev.ruka.keyline.ui.theme.LocalLook
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
@@ -54,6 +54,8 @@ fun AppRow(
     icon: ImageBitmap? = null,
     compact: Boolean = false,
     pinned: Boolean = false,
+    packageName: String? = null,
+    activityName: String? = null,
 ) {
     val colors = LocalKeylineColors.current
     val interaction = remember { MutableInteractionSource() }
@@ -89,7 +91,10 @@ fun AppRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Marker(selected)
-        if (icon != null) {
+        val showIcon = LocalLook.current.look.iconStyle != dev.ruka.keyline.domain.theme.IconStyle.TextOnly
+        if (showIcon && packageName != null && activityName != null) {
+            ThemedIcon(packageName, activityName, if (compact) 20.dp else 22.dp, preview = icon)
+        } else if (showIcon && icon != null) {
             Image(
                 bitmap = icon,
                 contentDescription = null,
@@ -105,7 +110,7 @@ fun AppRow(
                     color = titleColor,
                     fontSize = if (compact) 17.sp else 18.sp,
                     lineHeight = if (compact) 22.sp else 24.sp,
-                    fontFamily = KeylineFont.family,
+                    fontFamily = LocalLook.current.uiFamily,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -113,7 +118,7 @@ fun AppRow(
             if (!subtitle.isNullOrEmpty()) {
                 BasicText(
                     text = subtitle,
-                    style = TextStyle(color = colors.tertiary, fontSize = 12.sp, fontFamily = KeylineFont.family),
+                    style = TextStyle(color = colors.tertiary, fontSize = 12.sp, fontFamily = LocalLook.current.uiFamily),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

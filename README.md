@@ -162,6 +162,17 @@ The home screen is a column: clock, then pins. A widget host can be inserted bet
 
 Preferences survive in DataStore (`keyline`), including across backup.
 
+## Fonts
+
+The theme faces are open-source fonts under the SIL Open Font License. License texts are in `third_party/fonts/`.
+
+- Inter
+- Outfit
+- Space Grotesk
+- Fredoka
+- Playfair Display
+- JetBrains Mono
+
 ## License
 
-[MIT](LICENSE). Copyright 2026 Matsei Ruka.
+[MIT](LICENSE). Copyright 2026 Matsei Ruka. The bundled fonts keep their own OFL terms.
