@@ -239,6 +239,31 @@ class LauncherViewModel(
                 }
             }
             is Effect.RemoveFeed -> persist(current, outcome.state) { preferencesRepository.removeFeed(effect.index) }
+            is Effect.SetCatalogFeed -> {
+                val source = dev.ruka.keyline.domain.news.FeedCatalog.sources.getOrNull(effect.index)
+                if (source != null) {
+                    val disabled = current.preferences.disabledFeeds
+                    val enabled = effect.enabled ?: (source.id in disabled)
+                    val nextDisabled = if (enabled) disabled - source.id else disabled + source.id
+                    _state.value = recompute(
+                        current.copy(
+                            nav = outcome.state,
+                            notice = null,
+                            preferences = current.preferences.copy(disabledFeeds = nextDisabled),
+                        ),
+                    )
+                    viewModelScope.launch {
+                        try {
+                            preferencesRepository.setCatalogEnabled(source.id, enabled)
+                            refreshNews(force = true)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Throwable) {
+                            _state.value = _state.value.copy(notice = Notice.SaveFailed)
+                        }
+                    }
+                }
+            }
             Effect.OpenUsageAccess -> {
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null))
                 _requests.tryEmit(HostRequest.Usage)
@@ -445,7 +470,12 @@ class LauncherViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val prefs = preferencesRepository.current()
-                val snapshot = dev.ruka.keyline.data.news.FeedRepository(app).load(prefs.feedUrls, prefs.feedTopics, force)
+                val snapshot = dev.ruka.keyline.data.news.FeedRepository(app).load(
+                    prefs.disabledFeeds,
+                    prefs.feedUrls,
+                    prefs.feedTopics,
+                    force,
+                )
                 _state.value = _state.value.copy(articles = snapshot.articles, newsOffline = snapshot.offline)
             } catch (_: Throwable) {
                 _state.value = _state.value.copy(newsOffline = true)
@@ -766,7 +796,10 @@ class LauncherViewModel(
         resultCount = results.size,
         hiddenCount = hidden.size,
         widgetCount = preferences.deck(nav.panel).size,
-        feedRowCount = (if (preferences.feedUrls.isEmpty()) 1 else preferences.feedUrls.size) + preferences.feedTopics.size + 2,
+        feedRowCount = dev.ruka.keyline.domain.news.FeedCatalog.sources.size +
+            preferences.feedUrls.size + preferences.feedTopics.size + 2,
+        catalogCount = dev.ruka.keyline.domain.news.FeedCatalog.sources.size,
+        customFeedCount = preferences.feedUrls.size,
         pickerCount = pickerResults.size,
         eventCount = visibleEvents(this).size,
     )

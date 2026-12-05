@@ -100,6 +100,7 @@ data class UserPreferences(
     val feedUrls: List<String> = emptyList(),
     val feedTopics: List<String> = emptyList(),
     val gestureExplained: Boolean = false,
+    val disabledFeeds: Set<String> = emptySet(),
 ) {
     fun deck(panel: HomePanel): List<PlacedWidget> = when (panel) {
         HomePanel.Home -> widgets

@@ -1,9 +1,9 @@
 {
-  "versionCode": 10,
-  "versionName": "0.6.1",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.6.1/righetta-0.6.1.apk",
-  "sha256": "35438da87932d27895a80b4ce1cb5568df5ab4ebff8c1b243c05afc2f0f8746c",
+  "versionCode": 11,
+  "versionName": "0.6.2",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.6.2/righetta-0.6.2.apk",
+  "sha256": "2a1c5b30e3c6755a83714565c5d9313c2a002d09e153f961405899c35425fec6",
   "minSdk": 35,
-  "releaseNotes": "Renamed to Righetta.",
+  "releaseNotes": "More news sources, with photos.",
   "mandatory": false
 }

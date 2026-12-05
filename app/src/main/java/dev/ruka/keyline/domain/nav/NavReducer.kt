@@ -79,6 +79,8 @@ data class NavContext(
     val pickerCount: Int = 0,
     val eventCount: Int = 0,
     val feedRowCount: Int = 1,
+    val catalogCount: Int = 0,
+    val customFeedCount: Int = 0,
 )
 
 sealed interface Effect {
@@ -105,6 +107,7 @@ sealed interface Effect {
     data class CycleGesture(val delta: Int) : Effect
     data class CommitFeed(val text: String, val topic: Boolean) : Effect
     data class RemoveFeed(val index: Int) : Effect
+    data class SetCatalogFeed(val index: Int, val enabled: Boolean?) : Effect
     data class MoveWidget(val index: Int, val delta: Int) : Effect
     data class RemoveWidget(val index: Int) : Effect
     data class ResizeWidget(val index: Int) : Effect
@@ -498,23 +501,35 @@ private fun NavReducer.reduceFeeds(state: NavState, command: KeyCommand, context
         }
     }
     val rows = context.feedRowCount.coerceAtLeast(1)
+    val catalog = context.catalogCount.coerceAtLeast(0)
+    val custom = context.customFeedCount.coerceAtLeast(0)
+    val addUrlRow = (context.feedRowCount - 2).coerceAtLeast(0)
     return when (command) {
         is KeyCommand.Type -> openSearch(state, command)
         KeyCommand.Up -> NavOutcome(state.copy(feedRow = (state.feedRow - 1).clampIndex(rows)), Effect.None)
         KeyCommand.Down -> NavOutcome(state.copy(feedRow = (state.feedRow + 1).clampIndex(rows)), Effect.None)
-        KeyCommand.Confirm -> {
-            val feeds = (context.feedRowCount - 2).coerceAtLeast(0)
-            when {
-                state.feedRow < feeds -> NavOutcome(state, Effect.RemoveFeed(state.feedRow))
-                state.feedRow == feeds -> NavOutcome(
-                    state.copy(feedAdding = true, feedTopic = false, feedQuery = "https://"),
-                    Effect.None,
-                )
-                else -> NavOutcome(
-                    state.copy(feedAdding = true, feedTopic = true, feedQuery = ""),
-                    Effect.None,
-                )
-            }
+        KeyCommand.Left -> if (state.feedRow < catalog) {
+            NavOutcome(state, Effect.SetCatalogFeed(state.feedRow, false))
+        } else {
+            NavOutcome(state, Effect.None)
+        }
+        KeyCommand.Right -> if (state.feedRow < catalog) {
+            NavOutcome(state, Effect.SetCatalogFeed(state.feedRow, true))
+        } else {
+            NavOutcome(state, Effect.None)
+        }
+        KeyCommand.Confirm -> when {
+            state.feedRow < catalog -> NavOutcome(state, Effect.SetCatalogFeed(state.feedRow, null))
+            state.feedRow < catalog + custom -> NavOutcome(state, Effect.RemoveFeed(state.feedRow - catalog))
+            state.feedRow == addUrlRow -> NavOutcome(
+                state.copy(feedAdding = true, feedTopic = false, feedQuery = "https://"),
+                Effect.None,
+            )
+            state.feedRow > addUrlRow -> NavOutcome(
+                state.copy(feedAdding = true, feedTopic = true, feedQuery = ""),
+                Effect.None,
+            )
+            else -> NavOutcome(state, Effect.None)
         }
         KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = SettingsRows.FEEDS), Effect.None)
         else -> NavOutcome(state, Effect.None)

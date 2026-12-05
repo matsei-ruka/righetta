@@ -71,6 +71,11 @@
     <string name="feed_type_topic">Type a topic, then Enter.</string>
     <string name="feed_topic_row">Topic · %1$s</string>
     <string name="feed_default_url">Google News Italy</string>
+    <string name="feed_cat_uae">UAE</string>
+    <string name="feed_cat_world">World</string>
+    <string name="feed_cat_italy">Italy</string>
+    <string name="feed_cat_business">Business</string>
+    <string name="feed_yours">Your feeds</string>
     <string name="widgets_hold">Hold to add widgets</string>
     <string name="accessibility_desc">Righetta uses this only to lock the screen, open notifications, and open quick settings when you ask.</string>
     <string name="accessibility_title">Allow Righetta to lock the screen</string>

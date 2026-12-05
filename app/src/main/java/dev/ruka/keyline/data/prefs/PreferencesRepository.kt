@@ -172,6 +172,15 @@ class PreferencesRepository internal constructor(
         }
     }
 
+    suspend fun setCatalogEnabled(id: String, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val known = dev.ruka.keyline.domain.news.FeedCatalog.sources.map { it.id }.toSet()
+            val disabled = lines(prefs[Keys.FEED_DISABLED]).filter { it in known }.toMutableSet()
+            if (enabled) disabled.remove(id) else if (id in known) disabled.add(id)
+            prefs[Keys.FEED_DISABLED] = disabled.joinToString("\n")
+        }
+    }
+
     suspend fun addTopic(topic: String) {
         dataStore.edit { prefs ->
             val topics = lines(prefs[Keys.TOPICS]).toMutableList()
@@ -256,6 +265,7 @@ class PreferencesRepository internal constructor(
         feedUrls = lines(this[Keys.FEEDS]),
         feedTopics = lines(this[Keys.TOPICS]),
         gestureExplained = this[Keys.GESTURE_EXPLAINED] ?: false,
+        disabledFeeds = lines(this[Keys.FEED_DISABLED]).toSet(),
     )
 
     private fun lines(raw: String?): List<String> =
@@ -282,6 +292,7 @@ class PreferencesRepository internal constructor(
         val GESTURES = stringPreferencesKey("gestures")
         val FEEDS = stringPreferencesKey("feed_urls")
         val TOPICS = stringPreferencesKey("feed_topics")
+        val FEED_DISABLED = stringPreferencesKey("feed_disabled")
         val GESTURE_EXPLAINED = booleanPreferencesKey("gesture_explained")
     }
 }

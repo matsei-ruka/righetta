@@ -10,11 +10,17 @@ import java.net.URI
  * including redirects.
  */
 internal object HttpsFetch {
-    fun bytes(url: String, maxBytes: Long): ByteArray {
+    fun bytes(
+        url: String,
+        maxBytes: Long,
+        userAgent: String = "Righetta",
+        connectTimeoutMs: Int = 15_000,
+        readTimeoutMs: Int = 60_000,
+    ): ByteArray {
         val buffer = ByteArray(8192)
         var total = 0
         val out = java.io.ByteArrayOutputStream()
-        transfer(url) { input ->
+        transfer(url, userAgent, connectTimeoutMs, readTimeoutMs) { input ->
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) break
@@ -30,7 +36,7 @@ internal object HttpsFetch {
         val buffer = ByteArray(8192)
         var total = 0L
         dest.outputStream().use { out ->
-            transfer(url) { input ->
+            transfer(url, "Righetta", 15_000, 60_000) { input ->
                 while (true) {
                     val read = input.read(buffer)
                     if (read < 0) break
@@ -42,15 +48,21 @@ internal object HttpsFetch {
         }
     }
 
-    private fun transfer(url: String, body: (java.io.InputStream) -> Unit) {
+    private fun transfer(
+        url: String,
+        userAgent: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        body: (java.io.InputStream) -> Unit,
+    ) {
         var current = UpdateUrls.httpsOrNull(url) ?: error("refusing non-https url")
         repeat(MAX_REDIRECTS) { _ ->
             val connection = (URI(current).toURL().openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 15_000
-                readTimeout = 60_000
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 setRequestProperty("Accept", "*/*")
-                setRequestProperty("User-Agent", "Righetta")
+                setRequestProperty("User-Agent", userAgent)
             }
             try {
                 val code = connection.responseCode
