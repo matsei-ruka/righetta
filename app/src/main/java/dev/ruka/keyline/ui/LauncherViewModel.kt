@@ -1,0 +1,823 @@
+package dev.ruka.keyline.ui
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import dev.ruka.keyline.data.apps.AppActions
+import dev.ruka.keyline.data.apps.AppsSnapshot
+import dev.ruka.keyline.data.apps.InstalledAppsRepository
+import dev.ruka.keyline.data.calendar.CalendarRepository
+import dev.ruka.keyline.data.prefs.PreferencesRepository
+import dev.ruka.keyline.data.usage.UsageRepository
+import dev.ruka.keyline.domain.home.FrequentApps
+import dev.ruka.keyline.domain.input.KeyCommand
+import dev.ruka.keyline.domain.model.AppRecord
+import dev.ruka.keyline.domain.model.ThemeMode
+import dev.ruka.keyline.domain.model.UserPreferences
+import dev.ruka.keyline.domain.nav.ActionRows
+import dev.ruka.keyline.domain.nav.Effect
+import dev.ruka.keyline.domain.nav.NavContext
+import dev.ruka.keyline.domain.nav.NavReducer
+import dev.ruka.keyline.domain.nav.NavState
+import dev.ruka.keyline.domain.nav.Page
+import dev.ruka.keyline.domain.nav.SettingsRows
+import dev.ruka.keyline.domain.nav.goHome
+import dev.ruka.keyline.domain.search.FuzzyRanker
+import dev.ruka.keyline.domain.search.Ranker
+import dev.ruka.keyline.domain.widget.PlacedWidget
+import dev.ruka.keyline.domain.widget.WidgetChoice
+import dev.ruka.keyline.domain.widget.WidgetKind
+import dev.ruka.keyline.domain.widget.WidgetLayout
+import dev.ruka.keyline.domain.widget.WidgetSpan
+import dev.ruka.keyline.update.IntentOrNull
+import dev.ruka.keyline.update.UpdateBus
+import dev.ruka.keyline.update.UpdateCoordinator
+import dev.ruka.keyline.update.UpdateNotifier
+import dev.ruka.keyline.update.UpdateScheduler
+import dev.ruka.keyline.update.UpdateStatus
+import dev.ruka.keyline.widget.AllocateResult
+import dev.ruka.keyline.widget.WidgetController
+import dev.ruka.keyline.widget.WidgetStyle
+import dev.ruka.keyline.widget.WidgetViews
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+class LauncherViewModel(
+    private val app: Application,
+    private val repository: InstalledAppsRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val actions: AppActions,
+    private val widgets: WidgetController = WidgetController(app),
+    private val calendar: CalendarRepository = CalendarRepository(app),
+    private val usage: UsageRepository = UsageRepository(app),
+    private val ranker: Ranker = FuzzyRanker,
+) : ViewModel(), LauncherActions {
+    private val _state = MutableStateFlow(LauncherUiState())
+    val state: StateFlow<LauncherUiState> = _state.asStateFlow()
+
+    private val _requests = MutableSharedFlow<HostRequest>(extraBufferCapacity = 4)
+    val requests: SharedFlow<HostRequest> = _requests.asSharedFlow()
+
+    val widgetHost get() = widgets.host
+
+    private var visibleApps: List<AppRecord> = emptyList()
+    private var keyOverlay: ((KeyCommand) -> Boolean)? = null
+
+    override fun setKeyOverlay(handler: ((KeyCommand) -> Boolean)?) {
+        keyOverlay = handler
+    }
+    private var allApps: List<AppRecord> = emptyList()
+    private var usageMillis: Map<String, Long> = emptyMap()
+    private var seedStarted = false
+    private var pending: PendingWidget? = null
+    private var startChecked = false
+    private var installWhenPermitted = false
+
+    init {
+        viewModelScope.launch {
+            try {
+                combine(repository.observe(), preferencesRepository.preferences) { snapshot, prefs ->
+                    snapshot to prefs
+                }.collect { (snapshot, prefs) ->
+                    try {
+                        publish(snapshot, prefs)
+                    } catch (_: Throwable) {
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        viewModelScope.launch {
+            UpdateBus.offer.collect { offer ->
+                _state.value = _state.value.copy(updateOffer = offer)
+            }
+        }
+        viewModelScope.launch {
+            UpdateBus.status.collect { status ->
+                _state.value = _state.value.copy(updateStatus = status)
+            }
+        }
+    }
+
+    fun onAppStart() {
+        if (startChecked) return
+        startChecked = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val coordinator = UpdateCoordinator(app)
+                coordinator.restore()
+                if (preferencesRepository.current().autoUpdateCheck) coordinator.check(manual = false)
+            } catch (_: Throwable) {
+                UpdateBus.status(UpdateStatus.Idle)
+            }
+        }
+    }
+
+    fun onBackground() {
+        val offer = _state.value.updateOffer ?: return
+        UpdateNotifier.show(app, offer)
+    }
+
+    fun resumeInstallIfPermitted() {
+        if (!installWhenPermitted) return
+        if (!app.packageManager.canRequestPackageInstalls()) return
+        installWhenPermitted = false
+        acceptUpdate()
+    }
+
+    override fun refresh() {
+        repository.refresh()
+        refreshSideData()
+    }
+
+    fun onBindResult(ok: Boolean) {
+        val waiting = pending ?: return
+        pending = null
+        if (!ok) {
+            widgets.delete(waiting.appWidgetId)
+            return
+        }
+        when (val result = widgets.finishBind(waiting.appWidgetId)) {
+            is AllocateResult.Ready -> commitPending(waiting.copy(appWidgetId = result.appWidgetId, provider = result.provider))
+            is AllocateResult.NeedsConfigure -> {
+                pending = waiting.copy(appWidgetId = result.appWidgetId)
+                _requests.tryEmit(HostRequest.Configure(result.intent))
+            }
+            is AllocateResult.NeedsBind -> widgets.delete(waiting.appWidgetId)
+            AllocateResult.Failed -> Unit
+        }
+    }
+
+    fun onConfigureResult(ok: Boolean) {
+        val waiting = pending ?: return
+        pending = null
+        if (!ok) {
+            widgets.delete(waiting.appWidgetId)
+            return
+        }
+        commitPending(waiting)
+    }
+
+    override fun onCommand(command: KeyCommand) {
+        if (command is KeyCommand.Unhandled) return
+        if (keyOverlay?.invoke(command) == true) return
+        val current = _state.value
+        val outcome = NavReducer.reduce(current.nav, command, current.navContext())
+        when (val effect = outcome.effect) {
+            Effect.None -> _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+            Effect.ShowActions -> showActions(current, outcome.state)
+            is Effect.LaunchPin -> launchAndGoHome(current.homeApps.getOrNull(effect.index))
+            is Effect.LaunchResult -> launchAndGoHome(current.results.getOrNull(effect.index))
+            is Effect.OpenEvent -> {
+                val event = visibleEvents(current).getOrNull(effect.index)
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                if (event != null) runExternal { actions.openEvent(event) }
+            }
+            Effect.TogglePin -> persist(current, outcome.state) {
+                current.actionKey?.let { preferencesRepository.togglePin(it) }
+            }
+            Effect.Hide -> persist(current, outcome.state) {
+                current.actionKey?.let { preferencesRepository.hide(it) }
+            }
+            is Effect.Unhide -> persist(current, outcome.state) {
+                current.hidden.getOrNull(effect.index)?.key?.let { preferencesRepository.unhide(it) }
+            }
+            Effect.AppInfo -> {
+                val packageName = current.actionApp?.packageName
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                if (packageName != null) runExternal { actions.appInfo(packageName) }
+            }
+            Effect.Uninstall -> {
+                val packageName = current.actionApp?.packageName
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                if (packageName != null) runExternal { actions.uninstall(packageName) }
+            }
+            is Effect.CycleAccent -> persist(current, outcome.state) { preferencesRepository.cycleAccent(effect.delta) }
+            is Effect.CycleFont -> persist(current, outcome.state) { preferencesRepository.cycleFont(effect.delta) }
+            is Effect.CycleTheme -> persist(current, outcome.state) { preferencesRepository.cycleTheme(effect.delta) }
+            is Effect.CycleHomeCount -> {
+                val cap = current.homeFit.coerceIn(FrequentApps.MIN_COUNT, FrequentApps.MAX_COUNT)
+                persist(current, outcome.state) { preferencesRepository.cycleHomeCount(effect.delta, cap) }
+            }
+            Effect.ToggleIcons -> persist(current, outcome.state) { preferencesRepository.toggleIcons() }
+            Effect.ToggleWallpaper -> persist(current, outcome.state) { preferencesRepository.toggleWallpaper() }
+            Effect.ToggleAutoUpdate -> {
+                val enabled = !current.preferences.autoUpdateCheck
+                if (enabled) UpdateScheduler.ensure(app) else UpdateScheduler.cancel(app)
+                persist(current, outcome.state) { preferencesRepository.setAutoUpdateCheck(enabled) }
+            }
+            Effect.CheckForUpdate -> {
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                viewModelScope.launch { UpdateCoordinator(app).check(manual = true) }
+            }
+            is Effect.CycleGridCount -> persist(current, outcome.state) { preferencesRepository.cycleGridCount(effect.delta) }
+            is Effect.CycleGesture -> persist(current, outcome.state) {
+                preferencesRepository.cycleGesture(outcome.state.gestureRow, effect.delta)
+            }
+            is Effect.CommitFeed -> {
+                val text = effect.text.trim()
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                viewModelScope.launch {
+                    if (effect.topic) {
+                        if (text.isNotEmpty()) preferencesRepository.addTopic(text)
+                    } else {
+                        dev.ruka.keyline.domain.news.FeedParser.httpsFeed(text)?.let { preferencesRepository.addFeed(it) }
+                    }
+                }
+            }
+            is Effect.RemoveFeed -> persist(current, outcome.state) { preferencesRepository.removeFeed(effect.index) }
+            Effect.OpenUsageAccess -> {
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                _requests.tryEmit(HostRequest.Usage)
+            }
+            is Effect.MoveWidget -> {
+                val panel = current.nav.panel
+                val next = WidgetLayout.move(current.preferences.deck(panel), effect.index, effect.delta)
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
+                viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+            }
+            is Effect.RemoveWidget -> {
+                val panel = current.nav.panel
+                val removed = current.preferences.deck(panel).getOrNull(effect.index)
+                val next = WidgetLayout.remove(current.preferences.deck(panel), effect.index)
+                if (removed != null && removed.kind == WidgetKind.App) widgets.delete(removed.appWidgetId)
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
+                viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+            }
+            is Effect.ResizeWidget -> {
+                val panel = current.nav.panel
+                val currentWidget = current.preferences.deck(panel).getOrNull(effect.index)
+                if (currentWidget?.kind == WidgetKind.Calendar && !current.calendarGranted) {
+                    _requests.tryEmit(HostRequest.Calendar)
+                    return
+                }
+                val next = WidgetLayout.resize(current.preferences.deck(panel), effect.index)
+                next.getOrNull(effect.index)?.let { widgets.applySpan(it.appWidgetId, it.span) }
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
+                viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+            }
+            Effect.AddWidget -> {
+                refreshProviders()
+                _state.value = recompute(
+                    current.copy(
+                        nav = outcome.state.copy(page = Page.WidgetPicker, pickerQuery = "", pickerSelection = 0),
+                        notice = null,
+                    ),
+                )
+            }
+            is Effect.PickProvider -> pick(current.pickerResults.getOrNull(effect.index))
+        }
+    }
+
+    override fun showHome() {
+        _state.value = recompute(
+            _state.value.copy(nav = _state.value.nav.goHome(), notice = null, actionKey = null, actionApp = null),
+        )
+    }
+
+    override fun showApps() {
+        _state.value = recompute(
+            _state.value.copy(
+                nav = _state.value.nav.copy(page = Page.Apps, query = "", listSelection = 0),
+                notice = null,
+            ),
+        )
+    }
+
+    override fun showSettings() {
+        _state.value = recompute(
+            _state.value.copy(
+                nav = _state.value.nav.copy(page = Page.Settings, settingsRow = 0),
+                notice = null,
+            ),
+        )
+    }
+
+    override fun onPinClick(index: Int) {
+        launchAndGoHome(_state.value.homeApps.getOrNull(index))
+    }
+
+    override fun onResultClick(index: Int) {
+        launchAndGoHome(_state.value.results.getOrNull(index))
+    }
+
+    override fun onPinLongClick(index: Int) {
+        togglePin(_state.value.homeApps.getOrNull(index)?.key)
+    }
+
+    override fun onResultLongClick(index: Int) {
+        togglePin(_state.value.results.getOrNull(index)?.key)
+    }
+
+    override fun onEventClick(index: Int) {
+        val event = visibleEvents(_state.value).getOrNull(index) ?: return
+        runExternal { actions.openEvent(event) }
+    }
+
+    override fun onHiddenClick(index: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(hiddenSelection = index))
+        onCommand(KeyCommand.Confirm)
+    }
+
+    override fun onSettingsClick(row: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Settings, settingsRow = row))
+        onCommand(KeyCommand.Confirm)
+    }
+
+    override fun onSettingsAdjust(row: Int, delta: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Settings, settingsRow = row))
+        onCommand(if (delta < 0) KeyCommand.Left else KeyCommand.Right)
+    }
+
+    override fun onActionClick(index: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(actionSelection = index))
+        onCommand(KeyCommand.Confirm)
+    }
+
+    override fun onWidgetClick(index: Int) {
+        _state.value = _state.value.copy(
+            nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = index),
+        )
+    }
+
+    override fun onWidgetLongClick(index: Int) {
+        onWidgetClick(index)
+    }
+
+    override fun onCalendarClick() {
+        _requests.tryEmit(HostRequest.Calendar)
+    }
+
+    override fun acceptUpdate() {
+        viewModelScope.launch {
+            when (val result = UpdateCoordinator(app).install()) {
+                is IntentOrNull.Settings -> {
+                    installWhenPermitted = true
+                    _requests.tryEmit(HostRequest.UnknownSources(result.intent))
+                }
+                IntentOrNull.None -> Unit
+            }
+        }
+    }
+
+    override fun deferUpdate() {
+        viewModelScope.launch { UpdateCoordinator(app).later() }
+    }
+
+    override fun skipUpdate() {
+        viewModelScope.launch { UpdateCoordinator(app).skip() }
+    }
+
+    override fun showPanel(panel: dev.ruka.keyline.domain.nav.HomePanel) {
+        val nav = _state.value.nav
+        if (nav.page != Page.Home || nav.panel == panel) return
+        _state.value = _state.value.copy(nav = nav.copy(panel = panel))
+    }
+
+    override fun onGridClick(index: Int) {
+        launchAndGoHome(_state.value.gridApps.getOrNull(index))
+    }
+
+    override fun onGridLongClick(index: Int) {
+        val app = _state.value.gridApps.getOrNull(index) ?: return
+        _state.value = _state.value.copy(
+            nav = _state.value.nav.copy(page = Page.Actions, actionOrigin = Page.Home, actionSelection = 0),
+            actionKey = app.key,
+            actionApp = app,
+        )
+    }
+
+    override fun openClock() {
+        dev.ruka.keyline.gesture.SystemPanels.openClock(app)
+    }
+
+    override fun openCalendar() {
+        dev.ruka.keyline.gesture.SystemPanels.openCalendar(app)
+    }
+
+    override fun performGesture(id: dev.ruka.keyline.domain.gesture.GestureId) {
+        val action = _state.value.preferences.gestures[id]?.action ?: return
+        val ok = when (action) {
+            dev.ruka.keyline.domain.gesture.GestureAction.None -> true
+            dev.ruka.keyline.domain.gesture.GestureAction.Notifications -> dev.ruka.keyline.gesture.SystemPanels.notifications(app)
+            dev.ruka.keyline.domain.gesture.GestureAction.QuickSettings -> dev.ruka.keyline.gesture.SystemPanels.quickSettings(app)
+            dev.ruka.keyline.domain.gesture.GestureAction.AppList -> {
+                showApps()
+                true
+            }
+            dev.ruka.keyline.domain.gesture.GestureAction.Lock -> dev.ruka.keyline.gesture.KeylineAccessibilityService.lock()
+            dev.ruka.keyline.domain.gesture.GestureAction.Clock -> {
+                openClock()
+                true
+            }
+            dev.ruka.keyline.domain.gesture.GestureAction.Calendar -> {
+                openCalendar()
+                true
+            }
+        }
+        if (!ok) explainGesture()
+    }
+
+    override fun openArticle(link: String) {
+        if (!link.startsWith("https://")) return
+        runExternal {
+            app.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    override fun refreshNews(force: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val prefs = preferencesRepository.current()
+                val snapshot = dev.ruka.keyline.data.news.FeedRepository(app).load(prefs.feedUrls, prefs.feedTopics, force)
+                _state.value = _state.value.copy(articles = snapshot.articles, newsOffline = snapshot.offline)
+            } catch (_: Throwable) {
+                _state.value = _state.value.copy(newsOffline = true)
+            }
+        }
+    }
+
+    override fun cycleGesture(index: Int, delta: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Gestures, gestureRow = index))
+        viewModelScope.launch { preferencesRepository.cycleGesture(index, delta) }
+    }
+
+    override fun onFeedRow(index: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Feeds, feedRow = index))
+        onCommand(dev.ruka.keyline.domain.input.KeyCommand.Confirm)
+    }
+
+    override fun reportHomeFit(count: Int) {
+        val fit = count.coerceIn(FrequentApps.MIN_COUNT, FrequentApps.MAX_COUNT)
+        if (_state.value.homeFit == fit) return
+        _state.value = _state.value.copy(homeFit = fit)
+    }
+
+    override fun dismissGestureHint() {
+        _state.value = _state.value.copy(gestureHint = false)
+    }
+
+    override fun openAccessibilitySettings() {
+        _state.value = _state.value.copy(gestureHint = false)
+        runExternal {
+            app.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    private fun explainGesture() {
+        if (_state.value.preferences.gestureExplained) return
+        _state.value = _state.value.copy(gestureHint = true)
+        viewModelScope.launch { preferencesRepository.setGestureExplained() }
+    }
+
+    override fun onPickerClick(index: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(pickerSelection = index))
+        onCommand(KeyCommand.Confirm)
+    }
+
+    private fun pick(choice: WidgetChoice?) {
+        if (choice == null) return
+        val panel = _state.value.nav.panel
+        val current = _state.value.preferences.deck(panel)
+        if (choice.kind != WidgetKind.App) {
+            val existing = current.indexOfFirst { it.kind == choice.kind }
+            if (existing >= 0) {
+                _state.value = recompute(
+                    _state.value.copy(nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = existing, pickerQuery = "")),
+                )
+                return
+            }
+            val placed = PlacedWidget(
+                slotId = WidgetLayout.newId(),
+                kind = choice.kind,
+                provider = choice.provider,
+                span = WidgetSpan.Regular,
+            )
+            val next = WidgetLayout.append(current, placed)
+            _state.value = recompute(
+                _state.value.copy(
+                    nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = next.lastIndex, pickerQuery = ""),
+                    preferences = _state.value.preferences.withDeck(panel, next),
+                ),
+            )
+            viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+            return
+        }
+        when (val result = widgets.allocate(choice.provider)) {
+            is AllocateResult.Ready -> commitPending(
+                PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, result.provider, WidgetSpan.Regular),
+            )
+            is AllocateResult.NeedsBind -> {
+                pending = PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, choice.provider, WidgetSpan.Regular)
+                _requests.tryEmit(HostRequest.Bind(result.intent))
+            }
+            is AllocateResult.NeedsConfigure -> {
+                pending = PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, choice.provider, WidgetSpan.Regular)
+                _requests.tryEmit(HostRequest.Configure(result.intent))
+            }
+            AllocateResult.Failed -> _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        }
+    }
+
+    private fun commitPending(waiting: PendingWidget) {
+        widgets.applySpan(waiting.appWidgetId, waiting.span)
+        val placed = PlacedWidget(
+            slotId = waiting.slotId,
+            kind = waiting.kind,
+            appWidgetId = waiting.appWidgetId,
+            provider = waiting.provider,
+            span = waiting.span,
+        )
+        val panel = _state.value.nav.panel
+        val next = WidgetLayout.append(_state.value.preferences.deck(panel), placed)
+        _state.value = recompute(
+            _state.value.copy(
+                nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = (next.size - 1).coerceAtLeast(0), pickerQuery = ""),
+                preferences = _state.value.preferences.withDeck(panel, next),
+                notice = null,
+            ),
+        )
+        viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+    }
+
+    private fun refreshProviders() {
+        val installed = runCatching { widgets.providers() }.getOrDefault(emptyList())
+        val catalog = WidgetLayout.catalog(installed)
+        _state.value = recompute(_state.value.copy(providers = catalog))
+    }
+
+    private fun refreshSideData() {
+        viewModelScope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                val granted = calendar.granted()
+                val events = if (granted) calendar.upcoming() else emptyList()
+                val allowed = usage.granted()
+                val usageMap = if (allowed) {
+                    usage.foregroundMillis(System.currentTimeMillis() - 30L * 24L * 60L * 60L * 1000L)
+                } else {
+                    emptyMap()
+                }
+                Triple(granted, events, allowed to usageMap)
+            }
+            usageMillis = snapshot.third.second
+            _state.value = recompute(
+                _state.value.copy(
+                    calendarGranted = snapshot.first,
+                    upcoming = snapshot.second,
+                    usageGranted = snapshot.third.first,
+                ),
+            )
+            WidgetStyle.setDark(app, _state.value.preferences.theme != ThemeMode.Light)
+            WidgetViews.updateAll(app)
+        }
+    }
+
+    private fun showActions(current: LauncherUiState, nav: NavState) {
+        val key = when (current.nav.page) {
+            Page.Home, Page.Widgets -> current.homeApps.getOrNull(current.nav.pinSelection)?.key
+            Page.Apps -> current.results.getOrNull(current.nav.listSelection)?.key
+            else -> null
+        }
+        if (key == null) return
+        _state.value = recompute(
+            current.copy(
+                nav = nav,
+                actionKey = key,
+                actionApp = allApps.firstOrNull { it.key == key },
+                notice = null,
+            ),
+        )
+    }
+
+    private fun launchAndGoHome(record: AppRecord?) {
+        if (record == null) return
+        try {
+            actions.launch(record)
+            viewModelScope.launch { preferencesRepository.recordLaunch(record.key, System.currentTimeMillis()) }
+            _state.value = recompute(
+                _state.value.copy(nav = _state.value.nav.goHome(), notice = null, actionKey = null, actionApp = null),
+            )
+        } catch (error: ActivityNotFoundException) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        } catch (error: SecurityException) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        }
+    }
+
+    private fun runExternal(block: () -> Unit) {
+        try {
+            block()
+        } catch (error: ActivityNotFoundException) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        } catch (error: SecurityException) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        }
+    }
+
+    private fun persist(current: LauncherUiState, nav: NavState, block: suspend () -> Unit) {
+        _state.value = recompute(current.copy(nav = nav, notice = null))
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                _state.value = _state.value.copy(notice = Notice.SaveFailed)
+            }
+        }
+    }
+
+    private fun publish(snapshot: AppsSnapshot, prefs: UserPreferences) {
+        when (snapshot) {
+            AppsSnapshot.Failed -> _state.value = _state.value.copy(loading = false, loadFailed = true)
+            is AppsSnapshot.Ready -> {
+                val decorated = decorate(snapshot.apps)
+                allApps = decorated
+                val installed = decorated.map { it.key }.toSet()
+                val byKey = decorated.associateBy { it.key }
+                visibleApps = decorated
+                    .filter { it.key !in prefs.hidden }
+                    .sortedWith(ALPHA)
+                val pins = prefs.pinnedOrder.mapNotNull { byKey[it] }.filter { it.key !in prefs.hidden }
+                val hidden = prefs.hidden.mapNotNull { byKey[it] }.sortedWith(ALPHA)
+                val shown = if (!prefs.widgetsSeeded && prefs.widgets.isEmpty()) {
+                    if (!seedStarted) {
+                        seedStarted = true
+                        val seeded = WidgetLayout.seed()
+                        viewModelScope.launch { preferencesRepository.saveLayout(seeded, seeded = true) }
+                    }
+                    prefs.copy(widgets = WidgetLayout.seed(), widgetsSeeded = true)
+                } else {
+                    prefs
+                }
+                WidgetStyle.setDark(app, shown.theme != ThemeMode.Light)
+                _state.value = recompute(
+                    _state.value.copy(
+                        loading = false,
+                        loadFailed = false,
+                        preferences = shown,
+                        pins = pins,
+                        hidden = hidden,
+                        actionApp = _state.value.actionKey?.let { byKey[it] },
+                    ),
+                )
+                if (installed.isNotEmpty()) {
+                    val stalePins = prefs.pinnedOrder.filter { it !in installed }
+                    val staleHidden = prefs.hidden.filter { it !in installed }
+                    if (stalePins.isNotEmpty() || staleHidden.isNotEmpty()) {
+                        viewModelScope.launch {
+                            preferencesRepository.removeMissing(stalePins, staleHidden)
+                        }
+                    }
+                }
+                refreshSideData()
+            }
+        }
+    }
+
+    private fun recompute(state: LauncherUiState): LauncherUiState {
+        val ranked = ranker.rank(state.nav.query, visibleApps.map { it.toSearchItem() })
+        val byKey = visibleApps.associateBy { it.key }
+        val results = ranked.mapNotNull { byKey[it.id] }
+        val homeKeys = FrequentApps.rank(
+            pins = state.preferences.pinnedOrder,
+            candidates = visibleApps.map { it.key }.toSet(),
+            history = state.preferences.launches,
+            usageMillisByPackage = usageMillis,
+            limit = state.preferences.homeCount,
+            nowMillis = System.currentTimeMillis(),
+        )
+        val homeApps = homeKeys.mapNotNull { byKey[it] }
+        val pickerResults = filterProviders(state.nav.pickerQuery, state.providers)
+        val nav = state.nav.copy(
+            pinSelection = state.nav.pinSelection.clamp(homeApps.size),
+            listSelection = state.nav.listSelection.clamp(results.size),
+            hiddenSelection = state.nav.hiddenSelection.clamp(state.hidden.size),
+            settingsRow = state.nav.settingsRow.clamp(SettingsRows.COUNT),
+            actionSelection = state.nav.actionSelection.clamp(ActionRows.COUNT),
+            widgetSelection = state.nav.widgetSelection.clamp(state.preferences.deck(state.nav.panel).size),
+            pickerSelection = state.nav.pickerSelection.clamp(pickerResults.size),
+            eventFocus = if (state.nav.eventFocus < 0 || visibleEvents(state).isEmpty()) {
+                -1
+            } else {
+                state.nav.eventFocus.clamp(visibleEvents(state).size)
+            },
+        )
+        val gridKeys = FrequentApps.rank(
+            pins = state.preferences.pinnedOrder,
+            candidates = visibleApps.map { it.key }.toSet(),
+            history = state.preferences.launches,
+            usageMillisByPackage = usageMillis,
+            limit = state.preferences.gridCount,
+            nowMillis = System.currentTimeMillis(),
+            minCount = FrequentApps.GRID_MIN,
+            maxCount = FrequentApps.GRID_MAX,
+        )
+        return state.copy(
+            results = results,
+            homeApps = homeApps,
+            gridApps = gridKeys.mapNotNull { byKey[it] },
+            pickerResults = pickerResults,
+            nav = nav,
+        )
+    }
+
+    private fun filterProviders(query: String, choices: List<WidgetChoice>): List<WidgetChoice> {
+        if (query.isBlank()) return choices
+        val ranked = ranker.rank(query, choices.map { it.toSearchItem() })
+        val byId = choices.associateBy { it.id }
+        return ranked.mapNotNull { byId[it.id] }
+    }
+
+    private fun WidgetChoice.toSearchItem() = dev.ruka.keyline.domain.model.SearchItem(id, label)
+
+    private fun decorate(apps: List<AppRecord>): List<AppRecord> {
+        val counts = apps.groupingBy { it.label.lowercase(Locale.ROOT) }.eachCount()
+        return apps.map { app ->
+            if ((counts[app.label.lowercase(Locale.ROOT)] ?: 0) > 1) {
+                app.copy(subtitle = app.packageName)
+            } else {
+                app.copy(subtitle = null)
+            }
+        }
+    }
+
+    private fun LauncherUiState.navContext() = NavContext(
+        pinCount = homeApps.size,
+        resultCount = results.size,
+        hiddenCount = hidden.size,
+        widgetCount = preferences.deck(nav.panel).size,
+        feedRowCount = (if (preferences.feedUrls.isEmpty()) 1 else preferences.feedUrls.size) + preferences.feedTopics.size + 2,
+        pickerCount = pickerResults.size,
+        eventCount = visibleEvents(this).size,
+    )
+
+    private fun visibleEvents(state: LauncherUiState): List<dev.ruka.keyline.domain.home.CalendarEvent> {
+        if (!state.calendarGranted) return emptyList()
+        val span = state.preferences.widgets.firstOrNull { it.kind == dev.ruka.keyline.domain.widget.WidgetKind.Calendar }?.span
+            ?: return emptyList()
+        val count = if (span == dev.ruka.keyline.domain.widget.WidgetSpan.Compact) 1 else 2
+        return state.upcoming.take(count)
+    }
+
+    private fun togglePin(key: String?) {
+        if (key == null) return
+        val willPin = key !in _state.value.preferences.pinnedOrder
+        viewModelScope.launch {
+            preferencesRepository.togglePin(key)
+            _state.value = _state.value.copy(pinFlashPinned = willPin)
+            kotlinx.coroutines.delay(1100)
+            _state.value = _state.value.copy(pinFlashPinned = null)
+        }
+    }
+
+    private fun Int.clamp(count: Int): Int = if (count <= 0) 0 else coerceIn(0, count - 1)
+
+    private data class PendingWidget(
+        val slotId: String,
+        val kind: WidgetKind,
+        val appWidgetId: Int,
+        val provider: String,
+        val span: WidgetSpan,
+    )
+
+    private companion object {
+        val ALPHA = compareBy<AppRecord>({ it.label.lowercase(Locale.ROOT) }, { it.key })
+    }
+}
+
+class LauncherViewModelFactory(
+    private val app: Application,
+) : ViewModelProvider.Factory {
+    override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+        if (!modelClass.isAssignableFrom(LauncherViewModel::class.java)) {
+            throw IllegalArgumentException("Unknown model ${modelClass.name}")
+        }
+        @Suppress("UNCHECKED_CAST")
+        return LauncherViewModel(
+            app = app,
+            repository = InstalledAppsRepository(app),
+            preferencesRepository = PreferencesRepository(app),
+            actions = AppActions(app),
+        ) as T
+    }
+}

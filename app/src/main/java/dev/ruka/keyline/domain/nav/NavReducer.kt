@@ -1,0 +1,539 @@
+package dev.ruka.keyline.domain.nav
+
+import dev.ruka.keyline.domain.input.KeyCommand
+
+/**
+ * Where the launcher is. The reducer owns transitions; the ViewModel performs effects.
+ * A future per-key shortcut becomes a new [KeyCommand] handled here.
+ */
+enum class Page {
+    Home,
+    Apps,
+    Settings,
+    Hidden,
+    Actions,
+    Widgets,
+    WidgetPicker,
+    Gestures,
+    Feeds,
+}
+
+enum class HomePanel {
+    Feed,
+    Home,
+    Apps,
+}
+
+object SettingsRows {
+    const val ACCENT = 0
+    const val FONT = 1
+    const val HIDDEN = 2
+    const val THEME = 3
+    const val WALLPAPER = 4
+    const val HOME_COUNT = 5
+    const val ICONS = 6
+    const val USAGE = 7
+    const val AUTO_UPDATE = 8
+    const val CHECK_UPDATE = 9
+    const val GRID_COUNT = 10
+    const val GESTURES = 11
+    const val FEEDS = 12
+    const val COUNT = 13
+}
+
+object ActionRows {
+    const val PIN = 0
+    const val HIDE = 1
+    const val INFO = 2
+    const val UNINSTALL = 3
+    const val COUNT = 4
+}
+
+data class NavState(
+    val page: Page = Page.Home,
+    val pinSelection: Int = 0,
+    val query: String = "",
+    val listSelection: Int = 0,
+    val settingsRow: Int = 0,
+    val hiddenSelection: Int = 0,
+    val actionSelection: Int = 0,
+    val actionOrigin: Page = Page.Home,
+    val widgetSelection: Int = 0,
+    val pickerQuery: String = "",
+    val pickerSelection: Int = 0,
+    val eventFocus: Int = -1,
+    val panel: HomePanel = HomePanel.Home,
+    val gestureRow: Int = 0,
+    val feedRow: Int = 0,
+    val feedQuery: String = "",
+    val feedAdding: Boolean = false,
+    val feedTopic: Boolean = false,
+)
+
+data class NavContext(
+    val pinCount: Int,
+    val resultCount: Int,
+    val hiddenCount: Int,
+    val settingsRowCount: Int = SettingsRows.COUNT,
+    val widgetCount: Int = 0,
+    val pickerCount: Int = 0,
+    val eventCount: Int = 0,
+    val feedRowCount: Int = 1,
+)
+
+sealed interface Effect {
+    data object None : Effect
+    data class LaunchPin(val index: Int) : Effect
+    data class LaunchResult(val index: Int) : Effect
+    data class OpenEvent(val index: Int) : Effect
+    data object ShowActions : Effect
+    data object TogglePin : Effect
+    data object Hide : Effect
+    data class Unhide(val index: Int) : Effect
+    data object AppInfo : Effect
+    data object Uninstall : Effect
+    data class CycleAccent(val delta: Int) : Effect
+    data class CycleFont(val delta: Int) : Effect
+    data class CycleTheme(val delta: Int) : Effect
+    data class CycleHomeCount(val delta: Int) : Effect
+    data object ToggleIcons : Effect
+    data object ToggleWallpaper : Effect
+    data object OpenUsageAccess : Effect
+    data object ToggleAutoUpdate : Effect
+    data object CheckForUpdate : Effect
+    data class CycleGridCount(val delta: Int) : Effect
+    data class CycleGesture(val delta: Int) : Effect
+    data class CommitFeed(val text: String, val topic: Boolean) : Effect
+    data class RemoveFeed(val index: Int) : Effect
+    data class MoveWidget(val index: Int, val delta: Int) : Effect
+    data class RemoveWidget(val index: Int) : Effect
+    data class ResizeWidget(val index: Int) : Effect
+    data object AddWidget : Effect
+    data class PickProvider(val index: Int) : Effect
+}
+
+data class NavOutcome(
+    val state: NavState,
+    val effect: Effect,
+)
+
+object NavReducer {
+    const val MAX_QUERY_LENGTH = 48
+
+    fun reduce(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        if (command is KeyCommand.Unhandled) return NavOutcome(state, Effect.None)
+        return when (state.page) {
+            Page.Home -> reduceHome(state, command, context)
+            Page.Apps -> reduceApps(state, command, context)
+            Page.Settings -> reduceSettings(state, command, context)
+            Page.Hidden -> reduceHidden(state, command, context)
+            Page.Actions -> reduceActions(state, command)
+            Page.Widgets -> reduceWidgets(state, command, context)
+            Page.WidgetPicker -> reducePicker(state, command, context)
+            Page.Gestures -> reduceGestures(state, command)
+            Page.Feeds -> reduceFeeds(state, command, context)
+        }
+    }
+
+    private fun reduceHome(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        return when (command) {
+            is KeyCommand.Type -> {
+                if (command.text.isBlank()) NavOutcome(state, Effect.None)
+                else NavOutcome(
+                    state.copy(page = Page.Apps, query = command.text.take(MAX_QUERY_LENGTH), listSelection = 0),
+                    Effect.None,
+                )
+            }
+            KeyCommand.Backspace -> NavOutcome(state, Effect.None)
+            KeyCommand.Confirm -> confirmHome(state, context)
+            KeyCommand.Up -> NavOutcome(moveHomeFocus(state, context, -1), Effect.None)
+            KeyCommand.Down -> NavOutcome(moveHomeFocus(state, context, 1), Effect.None)
+            KeyCommand.Left -> NavOutcome(state, Effect.None)
+            KeyCommand.Right -> openActions(state, Page.Home, context.pinCount)
+            KeyCommand.OpenList -> NavOutcome(
+                state.copy(page = Page.Apps, query = "", listSelection = 0),
+                Effect.None,
+            )
+            KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
+            KeyCommand.Back -> {
+                if (state.panel == HomePanel.Home) NavOutcome(state, Effect.None)
+                else NavOutcome(state.copy(panel = HomePanel.Home), Effect.None)
+            }
+            KeyCommand.PanelPrevious -> NavOutcome(state.copy(panel = state.panel.step(-1)), Effect.None)
+            KeyCommand.PanelNext -> NavOutcome(state.copy(panel = state.panel.step(1)), Effect.None)
+            KeyCommand.EditWidgets -> NavOutcome(state.copy(page = Page.Widgets, widgetSelection = 0), Effect.None)
+            KeyCommand.Insert -> NavOutcome(
+                state.copy(page = Page.Widgets, widgetSelection = 0),
+                Effect.AddWidget,
+            )
+            KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceApps(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        return when (command) {
+            is KeyCommand.Type -> {
+                if (command.text.isEmpty() || (state.query.isEmpty() && command.text.isBlank())) {
+                    NavOutcome(state, Effect.None)
+                } else if (!state.query.canAppend(command.text)) {
+                    NavOutcome(state, Effect.None)
+                } else {
+                    NavOutcome(state.copy(query = state.query + command.text, listSelection = 0), Effect.None)
+                }
+            }
+            KeyCommand.Backspace -> {
+                if (state.query.isEmpty()) NavOutcome(state.goHome(), Effect.None)
+                else NavOutcome(state.copy(query = state.query.dropLastCodePoint(), listSelection = 0), Effect.None)
+            }
+            KeyCommand.Confirm -> {
+                if (context.resultCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.LaunchResult(state.listSelection.clampIndex(context.resultCount)))
+            }
+            KeyCommand.Up -> NavOutcome(
+                state.copy(listSelection = (state.listSelection - 1).clampIndex(context.resultCount)),
+                Effect.None,
+            )
+            KeyCommand.Down -> NavOutcome(
+                state.copy(listSelection = (state.listSelection + 1).clampIndex(context.resultCount)),
+                Effect.None,
+            )
+            KeyCommand.Left -> NavOutcome(state, Effect.None)
+            KeyCommand.Right -> openActions(state, Page.Apps, context.resultCount)
+            KeyCommand.OpenList -> NavOutcome(state.goHome(), Effect.None)
+            KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
+            KeyCommand.Back -> NavOutcome(state.goHome(), Effect.None)
+            KeyCommand.EditWidgets -> openWidgets(state)
+            KeyCommand.Insert -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceSettings(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        return when (command) {
+            is KeyCommand.Type, KeyCommand.Backspace -> NavOutcome(state, Effect.None)
+            KeyCommand.Confirm -> when (state.settingsRow.clampIndex(context.settingsRowCount)) {
+                SettingsRows.ACCENT -> NavOutcome(state, Effect.CycleAccent(1))
+                SettingsRows.FONT -> NavOutcome(state, Effect.CycleFont(1))
+                SettingsRows.THEME -> NavOutcome(state, Effect.CycleTheme(1))
+                SettingsRows.WALLPAPER -> NavOutcome(state, Effect.ToggleWallpaper)
+                SettingsRows.HOME_COUNT -> NavOutcome(state, Effect.CycleHomeCount(1))
+                SettingsRows.ICONS -> NavOutcome(state, Effect.ToggleIcons)
+                SettingsRows.USAGE -> NavOutcome(state, Effect.OpenUsageAccess)
+                SettingsRows.AUTO_UPDATE -> NavOutcome(state, Effect.ToggleAutoUpdate)
+                SettingsRows.CHECK_UPDATE -> NavOutcome(state, Effect.CheckForUpdate)
+                SettingsRows.GRID_COUNT -> NavOutcome(state, Effect.CycleGridCount(1))
+                SettingsRows.GESTURES -> NavOutcome(state.copy(page = Page.Gestures, gestureRow = 0), Effect.None)
+                SettingsRows.FEEDS -> NavOutcome(state.copy(page = Page.Feeds, feedRow = 0, feedQuery = "", feedAdding = false), Effect.None)
+                SettingsRows.HIDDEN -> NavOutcome(
+                    state.copy(page = Page.Hidden, hiddenSelection = 0),
+                    Effect.None,
+                )
+                else -> NavOutcome(state, Effect.None)
+            }
+            KeyCommand.Up -> NavOutcome(
+                state.copy(settingsRow = (state.settingsRow - 1).clampIndex(context.settingsRowCount)),
+                Effect.None,
+            )
+            KeyCommand.Down -> NavOutcome(
+                state.copy(settingsRow = (state.settingsRow + 1).clampIndex(context.settingsRowCount)),
+                Effect.None,
+            )
+            KeyCommand.Left -> cycleSettings(state, -1)
+            KeyCommand.Right -> cycleSettings(state, 1)
+            KeyCommand.OpenList -> NavOutcome(
+                state.copy(page = Page.Apps, query = "", listSelection = 0),
+                Effect.None,
+            )
+            KeyCommand.Menu, KeyCommand.Back -> NavOutcome(state.goHome(), Effect.None)
+            KeyCommand.EditWidgets -> openWidgets(state)
+            KeyCommand.Insert -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceHidden(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        return when (command) {
+            is KeyCommand.Type, KeyCommand.Backspace, KeyCommand.Left, KeyCommand.Right -> {
+                NavOutcome(state, Effect.None)
+            }
+            KeyCommand.Confirm -> {
+                if (context.hiddenCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.Unhide(state.hiddenSelection.clampIndex(context.hiddenCount)))
+            }
+            KeyCommand.Up -> NavOutcome(
+                state.copy(hiddenSelection = (state.hiddenSelection - 1).clampIndex(context.hiddenCount)),
+                Effect.None,
+            )
+            KeyCommand.Down -> NavOutcome(
+                state.copy(hiddenSelection = (state.hiddenSelection + 1).clampIndex(context.hiddenCount)),
+                Effect.None,
+            )
+            KeyCommand.OpenList -> NavOutcome(
+                state.copy(page = Page.Apps, query = "", listSelection = 0),
+                Effect.None,
+            )
+            KeyCommand.Menu, KeyCommand.Back -> NavOutcome(
+                state.copy(page = Page.Settings, settingsRow = SettingsRows.HIDDEN),
+                Effect.None,
+            )
+            KeyCommand.EditWidgets -> openWidgets(state)
+            KeyCommand.Insert -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceActions(state: NavState, command: KeyCommand): NavOutcome {
+        return when (command) {
+            is KeyCommand.Type, KeyCommand.Backspace, KeyCommand.Right -> NavOutcome(state, Effect.None)
+            KeyCommand.Confirm -> {
+                val effect = when (state.actionSelection.clampIndex(ActionRows.COUNT)) {
+                    ActionRows.PIN -> Effect.TogglePin
+                    ActionRows.HIDE -> Effect.Hide
+                    ActionRows.INFO -> Effect.AppInfo
+                    ActionRows.UNINSTALL -> Effect.Uninstall
+                    else -> Effect.None
+                }
+                NavOutcome(state.atOrigin(), effect)
+            }
+            KeyCommand.Up -> NavOutcome(
+                state.copy(actionSelection = (state.actionSelection - 1).clampIndex(ActionRows.COUNT)),
+                Effect.None,
+            )
+            KeyCommand.Down -> NavOutcome(
+                state.copy(actionSelection = (state.actionSelection + 1).clampIndex(ActionRows.COUNT)),
+                Effect.None,
+            )
+            KeyCommand.Left, KeyCommand.Back -> NavOutcome(state.atOrigin(), Effect.None)
+            KeyCommand.OpenList -> NavOutcome(
+                state.copy(page = Page.Apps, query = "", listSelection = 0),
+                Effect.None,
+            )
+            KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
+            KeyCommand.EditWidgets -> openWidgets(state)
+            KeyCommand.Insert -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceWidgets(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        val index = state.widgetSelection.clampIndex(context.widgetCount)
+        return when (command) {
+            is KeyCommand.Type, KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> {
+                NavOutcome(state, Effect.None)
+            }
+            KeyCommand.Up -> NavOutcome(
+                state.copy(widgetSelection = (index - 1).clampIndex(context.widgetCount)),
+                Effect.None,
+            )
+            KeyCommand.Down -> NavOutcome(
+                state.copy(widgetSelection = (index + 1).clampIndex(context.widgetCount)),
+                Effect.None,
+            )
+            KeyCommand.Left -> moveWidget(state, index, -1, context.widgetCount)
+            KeyCommand.Right -> moveWidget(state, index, 1, context.widgetCount)
+            KeyCommand.Confirm -> {
+                if (context.widgetCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.ResizeWidget(index))
+            }
+            KeyCommand.Backspace -> {
+                if (context.widgetCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.RemoveWidget(index))
+            }
+            KeyCommand.Insert -> NavOutcome(state, Effect.AddWidget)
+            KeyCommand.EditWidgets, KeyCommand.Back, KeyCommand.OpenList -> NavOutcome(state.goHome(), Effect.None)
+            KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
+        }
+    }
+
+    private fun reducePicker(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+        return when (command) {
+            is KeyCommand.Type -> {
+                if (command.text.isEmpty() || (state.pickerQuery.isEmpty() && command.text.isBlank())) {
+                    NavOutcome(state, Effect.None)
+                } else if (state.pickerQuery.length >= MAX_QUERY_LENGTH) {
+                    NavOutcome(state, Effect.None)
+                } else {
+                    NavOutcome(state.copy(pickerQuery = state.pickerQuery + command.text, pickerSelection = 0), Effect.None)
+                }
+            }
+            KeyCommand.Backspace -> {
+                if (state.pickerQuery.isEmpty()) NavOutcome(state.copy(page = Page.Widgets), Effect.None)
+                else NavOutcome(state.copy(pickerQuery = state.pickerQuery.dropLastCodePoint(), pickerSelection = 0), Effect.None)
+            }
+            KeyCommand.Up -> NavOutcome(
+                state.copy(pickerSelection = (state.pickerSelection - 1).clampIndex(context.pickerCount)),
+                Effect.None,
+            )
+            KeyCommand.Down -> NavOutcome(
+                state.copy(pickerSelection = (state.pickerSelection + 1).clampIndex(context.pickerCount)),
+                Effect.None,
+            )
+            KeyCommand.Confirm, KeyCommand.Insert -> {
+                if (context.pickerCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.PickProvider(state.pickerSelection.clampIndex(context.pickerCount)))
+            }
+            KeyCommand.Back, KeyCommand.EditWidgets -> NavOutcome(
+                state.copy(page = Page.Widgets, pickerQuery = ""),
+                Effect.None,
+            )
+            KeyCommand.Left, KeyCommand.Right, KeyCommand.OpenList, KeyCommand.Menu,
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled,
+            -> {
+                NavOutcome(state, Effect.None)
+            }
+        }
+    }
+
+    private fun moveWidget(state: NavState, index: Int, delta: Int, count: Int): NavOutcome {
+        if (count <= 0 || index !in 0 until count) return NavOutcome(state, Effect.None)
+        val target = (index + delta).coerceIn(0, count - 1)
+        return NavOutcome(
+            state.copy(widgetSelection = target),
+            Effect.MoveWidget(index, delta),
+        )
+    }
+
+    private fun openWidgets(state: NavState): NavOutcome =
+        NavOutcome(state.copy(page = Page.Widgets, widgetSelection = state.widgetSelection), Effect.None)
+
+    private fun confirmHome(state: NavState, context: NavContext): NavOutcome {
+        if (state.eventFocus >= 0 && context.eventCount > 0) {
+            return NavOutcome(state, Effect.OpenEvent(state.eventFocus.clampIndex(context.eventCount)))
+        }
+        if (context.pinCount <= 0) return NavOutcome(state, Effect.None)
+        return NavOutcome(state, Effect.LaunchPin(state.pinSelection.clampIndex(context.pinCount)))
+    }
+
+    private fun moveHomeFocus(state: NavState, context: NavContext, delta: Int): NavState {
+        val events = context.eventCount
+        val apps = context.pinCount
+        if (state.eventFocus >= 0) {
+            val next = state.eventFocus + delta
+            return when {
+                next in 0 until events -> state.copy(eventFocus = next)
+                delta > 0 && apps > 0 -> state.copy(eventFocus = -1, pinSelection = 0)
+                else -> state
+            }
+        }
+        if (delta < 0 && state.pinSelection == 0 && events > 0) {
+            return state.copy(eventFocus = events - 1)
+        }
+        return state.copy(pinSelection = (state.pinSelection + delta).clampIndex(apps))
+    }
+
+    private fun openActions(state: NavState, origin: Page, count: Int): NavOutcome {
+        if (count <= 0) return NavOutcome(state, Effect.None)
+        return NavOutcome(
+            state.copy(page = Page.Actions, actionOrigin = origin, actionSelection = 0),
+            Effect.ShowActions,
+        )
+    }
+
+    private fun cycleSettings(state: NavState, delta: Int): NavOutcome {
+        val effect = when (state.settingsRow) {
+            SettingsRows.ACCENT -> Effect.CycleAccent(delta)
+            SettingsRows.FONT -> Effect.CycleFont(delta)
+            SettingsRows.THEME -> Effect.CycleTheme(delta)
+            SettingsRows.WALLPAPER -> if (delta == 0) Effect.None else Effect.ToggleWallpaper
+            SettingsRows.HOME_COUNT -> Effect.CycleHomeCount(delta)
+            SettingsRows.ICONS -> if (delta == 0) Effect.None else Effect.ToggleIcons
+            SettingsRows.AUTO_UPDATE -> if (delta == 0) Effect.None else Effect.ToggleAutoUpdate
+            SettingsRows.GRID_COUNT -> Effect.CycleGridCount(delta)
+            else -> Effect.None
+        }
+        return NavOutcome(state, effect)
+    }
+
+    private fun String.canAppend(extra: String): Boolean {
+        val next = codePointCount(0, length) + extra.codePointCount(0, extra.length)
+        return next <= MAX_QUERY_LENGTH
+    }
+}
+
+internal fun NavState.goHome(): NavState = copy(
+    page = Page.Home,
+    query = "",
+    listSelection = 0,
+    pickerQuery = "",
+    eventFocus = -1,
+    panel = HomePanel.Home,
+)
+
+private fun HomePanel.step(delta: Int): HomePanel {
+    val next = (ordinal + delta).coerceIn(0, HomePanel.entries.lastIndex)
+    return HomePanel.entries[next]
+}
+
+private fun NavReducer.reduceGestures(state: NavState, command: KeyCommand): NavOutcome {
+    val rows = dev.ruka.keyline.domain.gesture.GestureId.entries.size
+    return when (command) {
+        is KeyCommand.Type -> openSearch(state, command)
+        KeyCommand.Up -> NavOutcome(state.copy(gestureRow = (state.gestureRow - 1).clampIndex(rows)), Effect.None)
+        KeyCommand.Down -> NavOutcome(state.copy(gestureRow = (state.gestureRow + 1).clampIndex(rows)), Effect.None)
+        KeyCommand.Left -> NavOutcome(state, Effect.CycleGesture(-1))
+        KeyCommand.Right, KeyCommand.Confirm -> NavOutcome(state, Effect.CycleGesture(1))
+        KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = SettingsRows.GESTURES), Effect.None)
+        else -> NavOutcome(state, Effect.None)
+    }
+}
+
+private fun NavReducer.reduceFeeds(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
+    if (state.feedAdding) {
+        return when (command) {
+            is KeyCommand.Type -> {
+                val next = state.feedQuery + command.text
+                if (next.length > 180) NavOutcome(state, Effect.None)
+                else NavOutcome(state.copy(feedQuery = next), Effect.None)
+            }
+            KeyCommand.Backspace -> {
+                if (state.feedQuery.isEmpty()) NavOutcome(state.copy(feedAdding = false), Effect.None)
+                else NavOutcome(state.copy(feedQuery = state.feedQuery.dropLastCodePoint()), Effect.None)
+            }
+            KeyCommand.Confirm -> NavOutcome(
+                state.copy(feedAdding = false, feedQuery = "", feedTopic = false),
+                Effect.CommitFeed(state.feedQuery, state.feedTopic),
+            )
+            KeyCommand.Back -> NavOutcome(state.copy(feedAdding = false, feedQuery = ""), Effect.None)
+            else -> NavOutcome(state, Effect.None)
+        }
+    }
+    val rows = context.feedRowCount.coerceAtLeast(1)
+    return when (command) {
+        is KeyCommand.Type -> openSearch(state, command)
+        KeyCommand.Up -> NavOutcome(state.copy(feedRow = (state.feedRow - 1).clampIndex(rows)), Effect.None)
+        KeyCommand.Down -> NavOutcome(state.copy(feedRow = (state.feedRow + 1).clampIndex(rows)), Effect.None)
+        KeyCommand.Confirm -> {
+            val feeds = (context.feedRowCount - 2).coerceAtLeast(0)
+            when {
+                state.feedRow < feeds -> NavOutcome(state, Effect.RemoveFeed(state.feedRow))
+                state.feedRow == feeds -> NavOutcome(
+                    state.copy(feedAdding = true, feedTopic = false, feedQuery = "https://"),
+                    Effect.None,
+                )
+                else -> NavOutcome(
+                    state.copy(feedAdding = true, feedTopic = true, feedQuery = ""),
+                    Effect.None,
+                )
+            }
+        }
+        KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = SettingsRows.FEEDS), Effect.None)
+        else -> NavOutcome(state, Effect.None)
+    }
+}
+
+private fun openSearch(state: NavState, command: KeyCommand.Type): NavOutcome {
+    if (command.text.isBlank()) return NavOutcome(state, Effect.None)
+    return NavOutcome(
+        state.copy(page = Page.Apps, query = command.text.take(NavReducer.MAX_QUERY_LENGTH), listSelection = 0),
+        Effect.None,
+    )
+}
+
+internal fun NavState.atOrigin(): NavState = copy(page = actionOrigin, actionSelection = 0)
+
+internal fun String.dropLastCodePoint(): String {
+    if (isEmpty()) return this
+    return substring(0, offsetByCodePoints(length, -1))
+}
+
+internal fun Int.clampIndex(count: Int): Int = if (count <= 0) 0 else coerceIn(0, count - 1)

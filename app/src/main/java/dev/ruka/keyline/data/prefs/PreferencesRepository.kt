@@ -1,0 +1,287 @@
+package dev.ruka.keyline.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dev.ruka.keyline.domain.gesture.GestureMap
+import dev.ruka.keyline.domain.home.FrequentApps
+import dev.ruka.keyline.domain.nav.HomePanel
+import dev.ruka.keyline.domain.home.LaunchHistory
+import dev.ruka.keyline.domain.model.Accent
+import dev.ruka.keyline.domain.model.FontScale
+import dev.ruka.keyline.domain.model.PinOrder
+import dev.ruka.keyline.domain.model.ThemeMode
+import dev.ruka.keyline.domain.model.UserPreferences
+import dev.ruka.keyline.domain.model.cycled
+import dev.ruka.keyline.domain.widget.PlacedWidget
+import dev.ruka.keyline.domain.widget.WidgetLayout
+import java.io.IOException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+internal val Context.keylineDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "keyline",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
+
+class PreferencesRepository internal constructor(
+    private val dataStore: DataStore<Preferences>,
+) {
+    constructor(context: Context) : this(context.keylineDataStore)
+
+    val preferences: Flow<UserPreferences> = dataStore.data
+        .catch { error ->
+            if (error is IOException) emit(emptyPreferences()) else throw error
+        }
+        .map { it.toModel() }
+        .distinctUntilChanged()
+
+    suspend fun setAccent(accent: Accent) {
+        dataStore.edit { prefs -> prefs[Keys.ACCENT] = accent.name }
+    }
+
+    suspend fun cycleAccent(delta: Int) {
+        dataStore.edit { prefs ->
+            val current = Accent.entries.firstOrNull { it.name == prefs[Keys.ACCENT] } ?: Accent.Amber
+            prefs[Keys.ACCENT] = current.cycled(delta).name
+        }
+    }
+
+    suspend fun cycleFont(delta: Int) {
+        dataStore.edit { prefs ->
+            val current = FontScale.entries.firstOrNull { it.name == prefs[Keys.FONT] } ?: FontScale.Default
+            prefs[Keys.FONT] = current.cycled(delta).name
+        }
+    }
+
+    suspend fun cycleTheme(delta: Int) {
+        dataStore.edit { prefs ->
+            val current = ThemeMode.entries.firstOrNull { it.name == prefs[Keys.THEME] } ?: ThemeMode.Dark
+            prefs[Keys.THEME] = current.cycled(delta).name
+        }
+    }
+
+    suspend fun cycleHomeCount(delta: Int, max: Int = FrequentApps.MAX_COUNT) {
+        dataStore.edit { prefs ->
+            val cap = max.coerceIn(FrequentApps.MIN_COUNT, FrequentApps.MAX_COUNT)
+            val stored = prefs[Keys.HOME_COUNT] ?: FrequentApps.DEFAULT_COUNT
+            val current = stored.coerceAtMost(cap)
+            prefs[Keys.HOME_COUNT] = FrequentApps.stepCount(current, delta, FrequentApps.MIN_COUNT, cap)
+        }
+    }
+
+    suspend fun toggleIcons() {
+        dataStore.edit { prefs ->
+            prefs[Keys.ICONS] = !(prefs[Keys.ICONS] ?: false)
+        }
+    }
+
+    suspend fun toggleWallpaper() {
+        dataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER] = !(prefs[Keys.WALLPAPER] ?: true)
+        }
+    }
+
+    suspend fun current(): UserPreferences = preferences.first()
+
+    suspend fun setAutoUpdateCheck(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.AUTO_UPDATE] = enabled }
+    }
+
+    suspend fun toggleAutoUpdateCheck() {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_UPDATE] = !(prefs[Keys.AUTO_UPDATE] ?: true)
+        }
+    }
+
+    suspend fun setSkippedUpdate(versionCode: Int) {
+        dataStore.edit { prefs -> prefs[Keys.SKIPPED_UPDATE] = versionCode }
+    }
+
+    suspend fun setUpdateOffer(json: String?) {
+        dataStore.edit { prefs ->
+            if (json.isNullOrBlank()) prefs.remove(Keys.UPDATE_OFFER) else prefs[Keys.UPDATE_OFFER] = json
+        }
+    }
+
+    suspend fun cycleGridCount(delta: Int) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.GRID_COUNT] ?: FrequentApps.GRID_DEFAULT
+            prefs[Keys.GRID_COUNT] = FrequentApps.stepCount(
+                current,
+                delta,
+                FrequentApps.GRID_MIN,
+                FrequentApps.GRID_MAX,
+            )
+        }
+    }
+
+    suspend fun saveDeck(panel: HomePanel, widgets: List<PlacedWidget>, seeded: Boolean) {
+        dataStore.edit { prefs ->
+            when (panel) {
+                HomePanel.Home -> {
+                    prefs[Keys.WIDGETS] = WidgetLayout.encode(widgets)
+                    prefs[Keys.SEEDED] = seeded
+                }
+                HomePanel.Feed -> prefs[Keys.FEED_WIDGETS] = WidgetLayout.encode(widgets)
+                HomePanel.Apps -> prefs[Keys.APPS_WIDGETS] = WidgetLayout.encode(widgets)
+            }
+        }
+    }
+
+    suspend fun cycleGesture(index: Int, delta: Int) {
+        dataStore.edit { prefs ->
+            val map = GestureMap.decode(prefs[Keys.GESTURES]).toMutableMap()
+            val id = dev.ruka.keyline.domain.gesture.GestureId.entries.getOrNull(index) ?: return@edit
+            val current = map[id]?.action ?: dev.ruka.keyline.domain.gesture.GestureAction.None
+            map[id] = dev.ruka.keyline.domain.gesture.GestureBinding(GestureMap.cycle(current, delta))
+            prefs[Keys.GESTURES] = GestureMap.encode(map)
+        }
+    }
+
+    suspend fun setGestureExplained() {
+        dataStore.edit { prefs -> prefs[Keys.GESTURE_EXPLAINED] = true }
+    }
+
+    suspend fun removeFeed(index: Int) {
+        dataStore.edit { prefs ->
+            val urls = lines(prefs[Keys.FEEDS]).toMutableList()
+            if (index in urls.indices) {
+                urls.removeAt(index)
+                prefs[Keys.FEEDS] = urls.joinToString("\n")
+            }
+        }
+    }
+
+    suspend fun addFeed(url: String) {
+        dataStore.edit { prefs ->
+            val urls = lines(prefs[Keys.FEEDS]).toMutableList()
+            if (url !in urls) urls.add(url)
+            prefs[Keys.FEEDS] = urls.joinToString("\n")
+        }
+    }
+
+    suspend fun addTopic(topic: String) {
+        dataStore.edit { prefs ->
+            val topics = lines(prefs[Keys.TOPICS]).toMutableList()
+            if (topic !in topics) topics.add(topic)
+            prefs[Keys.TOPICS] = topics.joinToString("\n")
+        }
+    }
+
+    suspend fun saveLayout(widgets: List<PlacedWidget>, seeded: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WIDGETS] = WidgetLayout.encode(widgets)
+            prefs[Keys.SEEDED] = seeded
+        }
+    }
+
+    suspend fun recordLaunch(appKey: String, atMillis: Long) {
+        dataStore.edit { prefs ->
+            val current = LaunchHistory.decode(prefs[Keys.LAUNCHES])
+            prefs[Keys.LAUNCHES] = LaunchHistory.encode(LaunchHistory.record(current, appKey, atMillis))
+        }
+    }
+
+    suspend fun togglePin(key: String) {
+        dataStore.edit { prefs ->
+            val order = PinOrder.decode(prefs[Keys.PINS]).toMutableList()
+            if (!order.remove(key)) order.add(key)
+            prefs[Keys.PINS] = PinOrder.encode(order)
+        }
+    }
+
+    suspend fun hide(key: String) {
+        dataStore.edit { prefs ->
+            val hidden = prefs[Keys.HIDDEN].orEmpty().toMutableSet()
+            hidden.add(key)
+            prefs[Keys.HIDDEN] = hidden.toSet()
+        }
+    }
+
+    suspend fun unhide(key: String) {
+        dataStore.edit { prefs ->
+            val hidden = prefs[Keys.HIDDEN].orEmpty().toMutableSet()
+            hidden.remove(key)
+            prefs[Keys.HIDDEN] = hidden.toSet()
+        }
+    }
+
+    suspend fun removeMissing(pinKeys: Collection<String>, hiddenKeys: Collection<String>) {
+        if (pinKeys.isEmpty() && hiddenKeys.isEmpty()) return
+        dataStore.edit { prefs ->
+            if (pinKeys.isNotEmpty()) {
+                val drop = pinKeys.toSet()
+                val order = PinOrder.decode(prefs[Keys.PINS]).filter { it !in drop }
+                prefs[Keys.PINS] = PinOrder.encode(order)
+            }
+            if (hiddenKeys.isNotEmpty()) {
+                val hidden = prefs[Keys.HIDDEN].orEmpty().toMutableSet()
+                hidden.removeAll(hiddenKeys.toSet())
+                prefs[Keys.HIDDEN] = hidden.toSet()
+            }
+        }
+    }
+
+    private fun Preferences.toModel(): UserPreferences = UserPreferences(
+        accent = Accent.entries.firstOrNull { it.name == this[Keys.ACCENT] } ?: Accent.Amber,
+        fontScale = FontScale.entries.firstOrNull { it.name == this[Keys.FONT] } ?: FontScale.Default,
+        theme = ThemeMode.entries.firstOrNull { it.name == this[Keys.THEME] } ?: ThemeMode.Dark,
+        showIcons = this[Keys.ICONS] ?: false,
+        wallpaper = this[Keys.WALLPAPER] ?: true,
+        homeCount = FrequentApps.clampCount(this[Keys.HOME_COUNT] ?: FrequentApps.DEFAULT_COUNT),
+        pinnedOrder = PinOrder.decode(this[Keys.PINS]),
+        hidden = this[Keys.HIDDEN]?.toSet().orEmpty(),
+        widgets = WidgetLayout.decode(this[Keys.WIDGETS]),
+        widgetsSeeded = this[Keys.SEEDED] ?: false,
+        launches = LaunchHistory.decode(this[Keys.LAUNCHES]),
+        autoUpdateCheck = this[Keys.AUTO_UPDATE] ?: true,
+        skippedUpdateCode = this[Keys.SKIPPED_UPDATE] ?: 0,
+        updateOfferJson = this[Keys.UPDATE_OFFER],
+        gridCount = FrequentApps.clampGrid(this[Keys.GRID_COUNT] ?: FrequentApps.GRID_DEFAULT),
+        feedWidgets = WidgetLayout.decode(this[Keys.FEED_WIDGETS]),
+        appsWidgets = WidgetLayout.decode(this[Keys.APPS_WIDGETS]),
+        gestures = GestureMap.decode(this[Keys.GESTURES]),
+        feedUrls = lines(this[Keys.FEEDS]),
+        feedTopics = lines(this[Keys.TOPICS]),
+        gestureExplained = this[Keys.GESTURE_EXPLAINED] ?: false,
+    )
+
+    private fun lines(raw: String?): List<String> =
+        raw?.lineSequence()?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.toList().orEmpty()
+
+    private object Keys {
+        val ACCENT = stringPreferencesKey("accent")
+        val FONT = stringPreferencesKey("font_scale")
+        val THEME = stringPreferencesKey("theme")
+        val ICONS = booleanPreferencesKey("show_icons")
+        val WALLPAPER = booleanPreferencesKey("wallpaper")
+        val HOME_COUNT = intPreferencesKey("home_count")
+        val PINS = stringPreferencesKey("pinned_order")
+        val HIDDEN = stringSetPreferencesKey("hidden")
+        val WIDGETS = stringPreferencesKey("widget_layout")
+        val SEEDED = booleanPreferencesKey("widgets_seeded")
+        val LAUNCHES = stringPreferencesKey("launch_history")
+        val AUTO_UPDATE = booleanPreferencesKey("auto_update_check")
+        val SKIPPED_UPDATE = intPreferencesKey("skipped_update_code")
+        val UPDATE_OFFER = stringPreferencesKey("update_offer")
+        val GRID_COUNT = intPreferencesKey("grid_count")
+        val FEED_WIDGETS = stringPreferencesKey("feed_widgets")
+        val APPS_WIDGETS = stringPreferencesKey("apps_widgets")
+        val GESTURES = stringPreferencesKey("gestures")
+        val FEEDS = stringPreferencesKey("feed_urls")
+        val TOPICS = stringPreferencesKey("feed_topics")
+        val GESTURE_EXPLAINED = booleanPreferencesKey("gesture_explained")
+    }
+}
