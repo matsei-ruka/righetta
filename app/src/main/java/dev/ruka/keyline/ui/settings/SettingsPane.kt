@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +41,7 @@ fun SettingsPane(state: LauncherUiState, actions: LauncherActions) {
     LaunchedEffect(selected) {
         listState.scrollToItem(selected.coerceIn(0, rows.lastIndex))
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
         BasicText(
             text = stringResource(R.string.settings_title),
@@ -84,7 +85,7 @@ fun SettingsPane(state: LauncherUiState, actions: LauncherActions) {
 @Composable
 fun HiddenPane(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
         BasicText(
             text = stringResource(R.string.hidden_title),

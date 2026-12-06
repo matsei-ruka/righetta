@@ -4,6 +4,8 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import dev.ruka.keyline.applyTransparentSystemBars
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -107,9 +111,11 @@ fun KeylineApp(
                     .then(if (homeMenu.value != null) Modifier.blur(16.dp) else Modifier),
             ) {
             if (showWallpaper) HomeWallpaper()
+            val pagePlate = state.nav.page != Page.Home && state.nav.page != Page.Widgets
             Column(
                 Modifier
                     .fillMaxSize()
+                    .then(if (pagePlate) Modifier.background(colors.background) else Modifier)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 20.dp),
             ) {
@@ -152,7 +158,9 @@ fun KeylineApp(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(top = 8.dp, end = 16.dp),
+                        .padding(top = 8.dp, end = 16.dp)
+                        .background(colors.background, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     style = keylineText(colors.accent, 13.sp),
                 )
             }
@@ -171,11 +179,23 @@ fun KeylineApp(
 @Composable
 private fun AccessibilityHint(onOpen: () -> Unit, onLater: () -> Unit) {
     val colors = LocalKeylineColors.current
-    Column(
+    val plate = remember { MutableInteractionSource() }
+    Box(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 28.dp, vertical = 48.dp),
-        verticalArrangement = Arrangement.Bottom,
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onLater),
+        contentAlignment = Alignment.Center,
+    ) {
+    Column(
+        Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .shadow(8.dp, androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(colors.background)
+            .clickable(interactionSource = plate, indication = null) {}
+            .padding(horizontal = 24.dp, vertical = 28.dp),
     ) {
         BasicText(
             text = stringResource(R.string.accessibility_title),
@@ -189,6 +209,7 @@ private fun AccessibilityHint(onOpen: () -> Unit, onLater: () -> Unit) {
         Spacer(Modifier.height(20.dp))
         TextAction(stringResource(R.string.accessibility_open), onOpen)
         TextAction(stringResource(R.string.accessibility_later), onLater)
+    }
     }
 }
 

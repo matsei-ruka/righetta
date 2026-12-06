@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,7 @@ import dev.ruka.keyline.ui.theme.LocalKeylineColors
 @Composable
 fun GesturesPane(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
         BasicText(
             text = stringResource(R.string.gestures_title),

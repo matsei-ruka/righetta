@@ -2,6 +2,10 @@ package dev.ruka.keyline.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -102,12 +106,8 @@ fun HomePane(
     val menuIndex = remember { mutableIntStateOf(0) }
     BackHandler(enabled = menu) { menu = false }
     DisposableEffect(menu, editing, captureKeys) {
-        if (!captureKeys) {
+        if (!captureKeys || !menu) {
             return@DisposableEffect onDispose { }
-        }
-        if (!menu) {
-            actions.setKeyOverlay(null)
-            return@DisposableEffect onDispose { actions.setKeyOverlay(null) }
         }
         actions.setKeyOverlay { command ->
             when (command) {
@@ -341,18 +341,23 @@ fun HomeMenuOverlay(request: HomeMenuRequest) {
     val second = stringResource(if (request.editing) R.string.menu_add else R.string.menu_widgets)
     val labels = listOf(stringResource(R.string.menu_settings), second, stringResource(R.string.menu_themes))
     val dismiss = remember { MutableInteractionSource() }
+    val plate = remember { MutableInteractionSource() }
     Box(
         Modifier
             .fillMaxSize()
-            .background(colors.background.copy(alpha = if (colors.dark) 0.34f else 0.28f))
+            .background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = dismiss, indication = null, onClick = request.onDismiss),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.Center,
+                .padding(horizontal = 28.dp)
+                .fillMaxWidth()
+                .shadow(8.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.background)
+                .clickable(interactionSource = plate, indication = null) {}
+                .padding(horizontal = 12.dp, vertical = 20.dp),
         ) {
             labels.forEachIndexed { index, label ->
                 if (index > 0) Spacer(Modifier.height(28.dp))

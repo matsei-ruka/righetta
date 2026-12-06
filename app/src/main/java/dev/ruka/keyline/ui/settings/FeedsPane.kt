@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,7 @@ private sealed interface FeedVisual {
 fun FeedsPane(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
     if (state.nav.feedAdding) {
-        Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+        Column(Modifier.fillMaxSize().background(colors.background).padding(top = 8.dp)) {
             BasicText(
                 text = stringResource(R.string.feeds_title),
                 modifier = Modifier.semantics { heading() },
@@ -63,7 +64,7 @@ fun FeedsPane(state: LauncherUiState, actions: LauncherActions) {
         val visual = visuals.indexOfFirst { it is FeedVisual.Row && it.index == state.nav.feedRow }
         if (visual >= 0) listState.animateScrollToItem(visual)
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
         BasicText(
             text = stringResource(R.string.feeds_title),

@@ -6,13 +6,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,7 +18,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,32 +69,31 @@ fun UpdatePrompt(
                     if (!manifest.mandatory) actions.deferUpdate()
                     true
                 }
-                else -> true
+                KeyCommand.Left, KeyCommand.Right -> true
+                else -> false
             }
         }
         onDispose { actions.setKeyOverlay(null) }
     }
+    val plate = remember { MutableInteractionSource() }
     Box(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0.00f to Color.Transparent,
-                    0.42f to colors.background.copy(alpha = 0.08f),
-                    0.72f to colors.background.copy(alpha = 0.78f),
-                    1.00f to colors.background.copy(alpha = 0.92f),
-                ),
-            )
+            .background(Color.Black.copy(alpha = 0.6f))
             .clickable(interactionSource = dismiss, indication = null) {
                 if (!manifest.mandatory) actions.deferUpdate()
             },
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             Modifier
-                .align(Alignment.BottomStart)
+                .padding(horizontal = 24.dp)
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 28.dp, vertical = 36.dp),
+                .shadow(8.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.background)
+                .clickable(interactionSource = plate, indication = null) {}
+                .padding(horizontal = 24.dp, vertical = 28.dp),
         ) {
             BasicText(
                 text = stringResource(R.string.update_version, manifest.versionName),

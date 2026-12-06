@@ -67,7 +67,7 @@ fun ThemePickerPane(state: LauncherUiState, actions: LauncherActions) {
     LaunchedEffect(pager.settledPage) {
         if (pager.settledPage != state.nav.themeIndex) actions.onThemeFocused(pager.settledPage)
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 text = "←",
@@ -207,7 +207,7 @@ fun ThemeCustomizePane(state: LauncherUiState, actions: LauncherActions) {
     LaunchedEffect(state.nav.themeRow) {
         listState.scrollToItem(state.nav.themeRow.coerceIn(0, rows.lastIndex))
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         BasicText("Customize", style = keylineText(colors.foreground, 28.sp, FontWeight.Medium))
         Spacer(Modifier.height(8.dp))
         BasicText("Wallpapers", style = keylineText(colors.tertiary, 13.sp))

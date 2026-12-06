@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.apps
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,7 @@ import dev.ruka.keyline.ui.theme.LocalKeylineColors
 fun ActionsPane(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
     val app = state.actionApp
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
         if (app == null) {
             BasicText(

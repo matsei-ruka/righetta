@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.apps
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +35,7 @@ import dev.ruka.keyline.ui.theme.LocalKeylineColors
 fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
     val query = state.nav.query
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
         if (query.isEmpty()) {
             BasicText(
