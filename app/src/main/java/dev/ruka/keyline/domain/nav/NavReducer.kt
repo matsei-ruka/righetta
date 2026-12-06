@@ -41,7 +41,9 @@ object SettingsRows {
     const val GESTURES = 11
     const val FEEDS = 12
     const val THEMES = 13
-    const val COUNT = 14
+    const val SCRUB_HAPTICS = 14
+    const val LAUNCH_ON_RELEASE = 15
+    const val COUNT = 16
 }
 
 object ActionRows {
@@ -105,6 +107,8 @@ sealed interface Effect {
     data class CycleTheme(val delta: Int) : Effect
     data class CycleHomeCount(val delta: Int) : Effect
     data object ToggleIcons : Effect
+    data object ToggleScrubHaptics : Effect
+    data object ToggleLaunchOnRelease : Effect
     data object ToggleWallpaper : Effect
     data object OpenUsageAccess : Effect
     data object ToggleAutoUpdate : Effect
@@ -274,6 +278,8 @@ object NavReducer {
                 SettingsRows.GESTURES -> NavOutcome(state.copy(page = Page.Gestures, gestureRow = 0), Effect.None)
                 SettingsRows.FEEDS -> NavOutcome(state.copy(page = Page.Feeds, feedRow = 0, feedQuery = "", feedAdding = false), Effect.None)
                 SettingsRows.THEMES -> NavOutcome(state.copy(page = Page.Themes, themeCustomFocus = false), Effect.None)
+                SettingsRows.SCRUB_HAPTICS -> NavOutcome(state, Effect.ToggleScrubHaptics)
+                SettingsRows.LAUNCH_ON_RELEASE -> NavOutcome(state, Effect.ToggleLaunchOnRelease)
                 SettingsRows.HIDDEN -> NavOutcome(
                     state.copy(page = Page.Hidden, hiddenSelection = 0),
                     Effect.None,
@@ -487,6 +493,8 @@ object NavReducer {
             SettingsRows.WALLPAPER -> if (delta == 0) Effect.None else Effect.ToggleWallpaper
             SettingsRows.HOME_COUNT -> Effect.CycleHomeCount(delta)
             SettingsRows.ICONS -> if (delta == 0) Effect.None else Effect.ToggleIcons
+            SettingsRows.SCRUB_HAPTICS -> if (delta == 0) Effect.None else Effect.ToggleScrubHaptics
+            SettingsRows.LAUNCH_ON_RELEASE -> if (delta == 0) Effect.None else Effect.ToggleLaunchOnRelease
             SettingsRows.AUTO_UPDATE -> if (delta == 0) Effect.None else Effect.ToggleAutoUpdate
             SettingsRows.GRID_COUNT -> Effect.CycleGridCount(delta)
             else -> Effect.None

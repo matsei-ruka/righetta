@@ -71,6 +71,10 @@ import dev.ruka.keyline.domain.widget.WidgetSpan
 import dev.ruka.keyline.ui.LauncherActions
 import dev.ruka.keyline.ui.LauncherUiState
 import dev.ruka.keyline.ui.components.AppRow
+import dev.ruka.keyline.ui.components.EdgeScrub
+import dev.ruka.keyline.ui.components.ListSpan
+import dev.ruka.keyline.ui.components.SelectionHaptic
+import dev.ruka.keyline.ui.components.rememberListSpan
 import dev.ruka.keyline.ui.components.TextAction
 import dev.ruka.keyline.ui.components.rememberAppIcon
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
@@ -200,14 +204,19 @@ fun HomePane(
                 0
             }
             val widgetHeights = widgets.map { widgetSlotDp(it, eventLines).value }
-            val rowDp = with(LocalDensity.current) { (12.dp + 22.sp.toDp()).coerceAtLeast(36.dp).value }
+            val rowDp = with(LocalDensity.current) { (12.dp + 22.sp.toDp() * 1.18f).coerceAtLeast(36.dp).value }
             val fit = HomeFit.maxApps(maxHeight.value, widgetHeights, rowDp)
             SideEffect { actions.reportHomeFit(fit) }
             val apps = state.homeApps.take(fit)
+            val listSpan = remember { ListSpan() }
+            SelectionHaptic(
+                selected = if (state.nav.eventFocus < 0) appSelection else -1,
+                enabled = state.preferences.scrubHaptics,
+            )
             Column(
                 Modifier
                     .fillMaxSize()
-                    .centerSwipes(onSwipeDown, onSwipeUp),
+                    .centerSwipes(onSwipeDown, onSwipeUp, listSpan),
             ) {
                 widgets.forEachIndexed { index, widget ->
                     val slot = if (widget.kind == WidgetKind.App) {
@@ -264,18 +273,30 @@ fun HomePane(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    else -> apps.forEachIndexed { index, app ->
-                        AppRow(
-                            label = app.label,
-                            subtitle = null,
-                            selected = state.nav.eventFocus < 0 && index == appSelection,
-                            compact = true,
-                            pinned = app.key in pinnedKeys,
-                            icon = forcedIcon,
-                            packageName = app.packageName,
-                            activityName = app.activityName,
-                            onClick = { actions.onPinClick(index) },
-                            onLongClick = { actions.onPinLongClick(index) },
+                    else -> Box(Modifier.fillMaxWidth().rememberListSpan(listSpan)) {
+                        Column {
+                            apps.forEachIndexed { index, app ->
+                                AppRow(
+                                    label = app.label,
+                                    subtitle = null,
+                                    selected = state.nav.eventFocus < 0 && index == appSelection,
+                                    compact = true,
+                                    pinned = app.key in pinnedKeys,
+                                    icon = forcedIcon,
+                                    packageName = app.packageName,
+                                    activityName = app.activityName,
+                                    onClick = { actions.onPinClick(index) },
+                                    onLongClick = { actions.onPinLongClick(index) },
+                                )
+                            }
+                        }
+                        EdgeScrub(
+                            count = apps.size,
+                            launchOnRelease = state.preferences.launchOnRelease,
+                            letter = { index -> apps[index].label.take(1).uppercase() },
+                            onSelect = actions::onHomeSelect,
+                            onLaunch = actions::onPinClick,
+                            modifier = Modifier.align(Alignment.CenterEnd),
                         )
                     }
                 }
@@ -303,29 +324,37 @@ data class HomeMenuRequest(
     val onDismiss: () -> Unit,
 )
 
-private fun Modifier.centerSwipes(onSwipeDown: () -> Unit, onSwipeUp: () -> Unit): Modifier =
-    pointerInput(onSwipeDown, onSwipeUp) {
-        awaitEachGesture {
-            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val origin = first.position
-            var dx = 0f
-            var dy = 0f
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                val pressed = event.changes.filter { it.pressed }
-                val change = event.changes.firstOrNull() ?: break
-                dx = change.position.x - origin.x
-                dy = change.position.y - origin.y
-                val vertical = kotlin.math.abs(dy) > 64f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f
-                if (vertical) event.changes.forEach { it.consume() }
-                if (pressed.isEmpty()) {
-                    if (vertical && dy > 0f) onSwipeDown()
-                    else if (vertical && dy < 0f) onSwipeUp()
-                    break
-                }
+private fun Modifier.centerSwipes(
+    onSwipeDown: () -> Unit,
+    onSwipeUp: () -> Unit,
+    listSpan: ListSpan,
+): Modifier = pointerInput(onSwipeDown, onSwipeUp) {
+    awaitEachGesture {
+        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val origin = first.position
+        val inScrubZone = listSpan.height > 0f &&
+            origin.x >= size.width * 0.68f &&
+            origin.y >= listSpan.top &&
+            origin.y <= listSpan.top + listSpan.height
+        var dx = 0f
+        var dy = 0f
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val pressed = event.changes.filter { it.pressed }
+            val change = event.changes.firstOrNull() ?: break
+            if (inScrubZone) break
+            dx = change.position.x - origin.x
+            dy = change.position.y - origin.y
+            val vertical = kotlin.math.abs(dy) > 64f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f
+            if (vertical && event.changes.none { it.isConsumed }) event.changes.forEach { it.consume() }
+            if (pressed.isEmpty()) {
+                if (vertical && dy > 0f) onSwipeDown()
+                else if (vertical && dy < 0f) onSwipeUp()
+                break
             }
         }
     }
+}
 
 private fun chooseMenu(index: Int, editing: Boolean, actions: LauncherActions) {
     when (index) {

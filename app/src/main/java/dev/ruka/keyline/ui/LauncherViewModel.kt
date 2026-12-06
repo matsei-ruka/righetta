@@ -213,6 +213,8 @@ class LauncherViewModel(
                 persist(current, outcome.state) { preferencesRepository.cycleHomeCount(effect.delta, cap) }
             }
             Effect.ToggleIcons -> persist(current, outcome.state) { preferencesRepository.toggleIcons() }
+            Effect.ToggleScrubHaptics -> persist(current, outcome.state) { preferencesRepository.toggleScrubHaptics() }
+            Effect.ToggleLaunchOnRelease -> persist(current, outcome.state) { preferencesRepository.toggleLaunchOnRelease() }
             Effect.ToggleWallpaper -> persist(current, outcome.state) { preferencesRepository.toggleWallpaper() }
             Effect.ToggleAutoUpdate -> {
                 val enabled = !current.preferences.autoUpdateCheck
@@ -373,8 +375,24 @@ class LauncherViewModel(
         launchAndGoHome(_state.value.homeApps.getOrNull(index))
     }
 
+    override fun onHomeSelect(index: Int) {
+        val count = _state.value.homeApps.size
+        if (count <= 0) return
+        _state.value = _state.value.copy(
+            nav = _state.value.nav.copy(pinSelection = index.coerceIn(0, count - 1), eventFocus = -1),
+        )
+    }
+
     override fun onResultClick(index: Int) {
         launchAndGoHome(_state.value.results.getOrNull(index))
+    }
+
+    override fun onResultSelect(index: Int) {
+        val count = _state.value.results.size
+        if (count <= 0) return
+        _state.value = _state.value.copy(
+            nav = _state.value.nav.copy(listSelection = index.coerceIn(0, count - 1)),
+        )
     }
 
     override fun onPinLongClick(index: Int) {

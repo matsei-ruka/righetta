@@ -100,6 +100,18 @@ class PreferencesRepository internal constructor(
         dataStore.edit { prefs -> prefs[Keys.AUTO_UPDATE] = enabled }
     }
 
+    suspend fun toggleScrubHaptics() {
+        dataStore.edit { prefs ->
+            prefs[Keys.SCRUB_HAPTICS] = !(prefs[Keys.SCRUB_HAPTICS] ?: true)
+        }
+    }
+
+    suspend fun toggleLaunchOnRelease() {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAUNCH_ON_RELEASE] = !(prefs[Keys.LAUNCH_ON_RELEASE] ?: true)
+        }
+    }
+
     suspend fun toggleAutoUpdateCheck() {
         dataStore.edit { prefs ->
             prefs[Keys.AUTO_UPDATE] = !(prefs[Keys.AUTO_UPDATE] ?: true)
@@ -310,6 +322,8 @@ class PreferencesRepository internal constructor(
         autoWallpaper = this[Keys.AUTO_WALLPAPER] ?: false,
         systemWallpaper = this[Keys.SYSTEM_WALLPAPER] ?: false,
         accentOverride = this[Keys.ACCENT_OVERRIDE] ?: 0L,
+        scrubHaptics = this[Keys.SCRUB_HAPTICS] ?: true,
+        launchOnRelease = this[Keys.LAUNCH_ON_RELEASE] ?: true,
     )
 
     private fun lines(raw: String?): List<String> =
@@ -355,5 +369,7 @@ class PreferencesRepository internal constructor(
         val SYSTEM_WALLPAPER = booleanPreferencesKey("theme_system_wallpaper")
         val ACCENT_OVERRIDE = longPreferencesKey("theme_accent_override")
         val GESTURE_EXPLAINED = booleanPreferencesKey("gesture_explained")
+        val SCRUB_HAPTICS = booleanPreferencesKey("scrub_haptics")
+        val LAUNCH_ON_RELEASE = booleanPreferencesKey("launch_on_release")
     }
 }

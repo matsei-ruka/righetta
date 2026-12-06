@@ -1,9 +1,9 @@
 {
-  "versionCode": 14,
-  "versionName": "0.7.2",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.2/righetta-0.7.2.apk",
-  "sha256": "376fb0e021cb58df669f93080acd88f7c45a8e9db4bbff45ae765d9e14d8c0d7",
+  "versionCode": 15,
+  "versionName": "0.7.3",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.3/righetta-0.7.3.apk",
+  "sha256": "ec53df6029cf29f08387947c47e066e3b5f86c91ebe3c036cab76156aa41dcb4",
   "minSdk": 35,
-  "releaseNotes": "Themed icons for every app: bundled Lawnicons set and a live tint filter.",
+  "releaseNotes": "Scrub the right edge to pick apps, with haptics and an enlarged selection.",
   "mandatory": false
 }

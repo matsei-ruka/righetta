@@ -48,6 +48,8 @@
     <string name="settings_gestures">Gestures</string>
     <string name="settings_feeds">Feeds</string>
     <string name="settings_themes">Themes</string>
+    <string name="settings_scrub_haptics">Scrub haptics</string>
+    <string name="settings_launch_on_release">Launch on release</string>
     <string name="menu_themes">Themes</string>
     <string name="hint_themes">Left and right move. Enter applies.</string>
     <string name="gestures_title">Gestures</string>

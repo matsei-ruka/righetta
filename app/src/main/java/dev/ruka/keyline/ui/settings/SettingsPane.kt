@@ -144,6 +144,8 @@ private fun settingsLabel(row: Int): String = when (row) {
     SettingsRows.GESTURES -> stringResource(R.string.settings_gestures)
     SettingsRows.FEEDS -> stringResource(R.string.settings_feeds)
     SettingsRows.THEMES -> stringResource(R.string.settings_themes)
+    SettingsRows.SCRUB_HAPTICS -> stringResource(R.string.settings_scrub_haptics)
+    SettingsRows.LAUNCH_ON_RELEASE -> stringResource(R.string.settings_launch_on_release)
     else -> ""
 }
 
@@ -170,6 +172,8 @@ private fun settingsValue(state: LauncherUiState, row: Int): String = when (row)
     SettingsRows.AUTO_UPDATE -> stringResource(if (state.preferences.autoUpdateCheck) R.string.value_on else R.string.value_off)
     SettingsRows.GRID_COUNT -> state.preferences.gridCount.toString()
     SettingsRows.THEMES -> dev.ruka.keyline.domain.theme.ThemePresets.resolve(state.preferences).preset.name
+    SettingsRows.SCRUB_HAPTICS -> stringResource(if (state.preferences.scrubHaptics) R.string.value_on else R.string.value_off)
+    SettingsRows.LAUNCH_ON_RELEASE -> stringResource(if (state.preferences.launchOnRelease) R.string.value_on else R.string.value_off)
     else -> ""
 }
 

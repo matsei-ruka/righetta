@@ -59,7 +59,9 @@ interface LauncherActions {
     fun refresh()
     fun onPinClick(index: Int)
     fun onPinLongClick(index: Int)
+    fun onHomeSelect(index: Int) {}
     fun onResultClick(index: Int)
+    fun onResultSelect(index: Int) {}
     fun onResultLongClick(index: Int)
     fun onHiddenClick(index: Int)
     fun onSettingsClick(row: Int)

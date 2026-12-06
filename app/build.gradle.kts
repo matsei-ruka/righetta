@@ -32,8 +32,8 @@ android {
         applicationId = "dev.ruka.keyline"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 14
-        versionName = "0.7.2"
+        versionCode = 15
+        versionName = "0.7.3"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -177,7 +177,7 @@ tasks.register("writeUpdateManifest") {
               "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v$versionName/righetta-$versionName.apk",
               "sha256": "$digest",
               "minSdk": $minSdk,
-              "releaseNotes": "Themed icons for every app: bundled Lawnicons set and a live tint filter.",
+              "releaseNotes": "Scrub the right edge to pick apps, with haptics and an enlarged selection.",
               "mandatory": false
             }
             """.trimIndent() + "\n",

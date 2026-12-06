@@ -169,6 +169,7 @@ private fun ThemeCard(state: LauncherUiState, preset: ThemePreset, selected: Boo
                                 packageName = app.packageName,
                                 activityName = app.activityName,
                                 compact = true,
+                                emphasize = false,
                             )
                         }
                     }

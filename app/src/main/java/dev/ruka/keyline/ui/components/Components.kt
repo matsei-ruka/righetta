@@ -1,6 +1,9 @@
 package dev.ruka.keyline.ui.components
 
 import android.provider.Settings
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
@@ -26,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -56,6 +62,7 @@ fun AppRow(
     pinned: Boolean = false,
     packageName: String? = null,
     activityName: String? = null,
+    emphasize: Boolean = true,
 ) {
     val colors = LocalKeylineColors.current
     val interaction = remember { MutableInteractionSource() }
@@ -65,6 +72,14 @@ fun AppRow(
         pressed -> colors.secondary
         else -> colors.foreground
     }
+    val scale by animateFloatAsState(
+        targetValue = if (emphasize && selected) 1f else if (emphasize) 0.85f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "selection",
+    )
+    val line = if (compact) 22.sp else 24.sp
+    val pad = if (compact) 6.dp else 8.dp
+    val reserved = with(LocalDensity.current) { pad * 2 + (line * if (emphasize) 1.18f else 1f).toDp() }
     val click = if (onLongClick != null) {
         Modifier.combinedClickable(
             interactionSource = interaction,
@@ -82,12 +97,15 @@ fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (compact) Modifier.heightIn(min = 36.dp) else Modifier.heightIn(min = 44.dp, max = 64.dp),
-            )
+            .height(reserved)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
             .then(click)
             .semantics { this.selected = selected }
-            .padding(vertical = if (compact) 6.dp else 8.dp),
+            .padding(vertical = pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Marker(selected)
@@ -108,8 +126,8 @@ fun AppRow(
                 text = label,
                 style = TextStyle(
                     color = titleColor,
-                    fontSize = if (compact) 17.sp else 18.sp,
-                    lineHeight = if (compact) 22.sp else 24.sp,
+                    fontSize = if (compact) 20.sp else 21.sp,
+                    lineHeight = line * 1.18f,
                     fontFamily = LocalLook.current.uiFamily,
                 ),
                 maxLines = 1,

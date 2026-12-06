@@ -118,6 +118,8 @@ data class UserPreferences(
     val autoWallpaper: Boolean = false,
     val systemWallpaper: Boolean = false,
     val accentOverride: Long = 0L,
+    val scrubHaptics: Boolean = true,
+    val launchOnRelease: Boolean = true,
 ) {
     fun deck(panel: HomePanel): List<PlacedWidget> = when (panel) {
         HomePanel.Home -> widgets

@@ -2,6 +2,9 @@ package dev.ruka.keyline.ui.apps
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import dev.ruka.keyline.ui.components.EdgeScrub
+import dev.ruka.keyline.ui.components.SelectionHaptic
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,19 +74,32 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
                         if (last >= 0) listState.scrollToItem(selected.coerceIn(0, last))
                     }
                     val pinnedKeys = state.preferences.pinnedOrder.toSet()
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                        itemsIndexed(state.results, key = { _, app -> app.key }) { index, app ->
-                            AppRow(
-                                label = app.label,
-                                subtitle = app.subtitle,
-                                selected = index == selected,
-                                pinned = app.key in pinnedKeys,
-                                packageName = app.packageName,
-                                activityName = app.activityName,
-                                onClick = { actions.onResultClick(index) },
-                                onLongClick = { actions.onResultLongClick(index) },
-                            )
+                    SelectionHaptic(selected, state.preferences.scrubHaptics)
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                            itemsIndexed(state.results, key = { _, app -> app.key }) { index, app ->
+                                AppRow(
+                                    label = app.label,
+                                    subtitle = app.subtitle,
+                                    selected = index == selected,
+                                    pinned = app.key in pinnedKeys,
+                                    packageName = app.packageName,
+                                    activityName = app.activityName,
+                                    onClick = { actions.onResultClick(index) },
+                                    onLongClick = { actions.onResultLongClick(index) },
+                                )
+                            }
                         }
+                        EdgeScrub(
+                            count = state.results.size,
+                            launchOnRelease = state.preferences.launchOnRelease,
+                            letter = { index ->
+                                state.results.getOrNull(index)?.label?.take(1)?.uppercase().orEmpty()
+                            },
+                            onSelect = actions::onResultSelect,
+                            onLaunch = actions::onResultClick,
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                        )
                     }
                 }
             }
