@@ -1,6 +1,11 @@
 package dev.ruka.keyline
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import dev.ruka.keyline.data.icons.ThemedIconCache
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import dev.ruka.keyline.data.prefs.PreferencesRepository
@@ -19,6 +24,21 @@ class KeylineApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val packages = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    ThemedIconCache.bump()
+                }
+            },
+            packages,
+            RECEIVER_EXPORTED,
+        )
         scope.launch {
             try {
                 if (!WorkManager.isInitialized()) {

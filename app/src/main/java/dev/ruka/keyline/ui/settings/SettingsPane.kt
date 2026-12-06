@@ -74,6 +74,10 @@ fun SettingsPane(state: LauncherUiState, actions: LauncherActions) {
             text = stringResource(R.string.about_author),
             style = TextStyle(color = colors.tertiary, fontSize = 13.sp),
         )
+        BasicText(
+            text = stringResource(R.string.about_icons),
+            style = TextStyle(color = colors.tertiary, fontSize = 13.sp),
+        )
         settingsStatus(state.updateStatus)?.let { line ->
             Spacer(Modifier.height(6.dp))
             BasicText(text = line, style = TextStyle(color = colors.secondary, fontSize = 13.sp))

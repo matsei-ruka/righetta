@@ -134,6 +134,7 @@
     <string name="notice_save_failed">Couldn\'t save that change.</string>
     <string name="about_version">%1$s %2$s</string>
     <string name="about_author">A launcher by Matsei Ruka</string>
+    <string name="about_icons">Themed icons include Lawnicons by the Lawnchair team, Apache License 2.0.</string>
 
     <plurals name="app_count">
         <item quantity="one">%d app</item>

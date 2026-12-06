@@ -7,7 +7,7 @@ enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Fores
 
 enum class FontChoice { System, Inter, Outfit, SpaceGrotesk, Fredoka, Playfair, JetBrainsMono }
 
-enum class IconStyle { Original, Monochrome, OutlineChip, TextOnly, Pack }
+enum class IconStyle { Original, Monochrome, OutlineChip, Tinted, TextOnly, Pack }
 
 enum class ChipShape { RoundedSquare, Circle, Squircle }
 

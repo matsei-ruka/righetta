@@ -4,6 +4,8 @@ Keyboard-first minimal Android launcher for the Unihertz Titan 2 Elite.
 
 Righetta is an independent project by Matsei Ruka. It is not affiliated with Unihertz. The home wallpapers are the owner's own artwork. The license is MIT.
 
+Themed icons use [Lawnicons](https://github.com/LawnchairLauncher/lawnicons) by the Lawnchair team and contributors, under the Apache License 2.0. The glyph geometry and the component map are packed into `app/src/main/assets/lawnicons.rgic`. The license and notice are in `third_party/lawnicons/`. Apps that are not in that map, and apps whose system monochrome layer is missing or a solid plate, get a live tint of the official icon. Settings, About names the set.
+
 It is written for a small, nearly square phone with a physical QWERTY keyboard, running Android 15 or newer. The home screen is a widget stack and a short list of the apps you actually open. The clock and calendar are Righetta's own widgets: movable, resizable, and removable, and other launchers can place them too. Letters from the hardware keyboard still search installed apps immediately. The soft keyboard stays hidden.
 
 The name shown to people lives in `app/src/main/res/values/strings.xml` (`app_name`). The `applicationId` and namespace stay `dev.ruka.keyline`, so an update keeps pins, widgets, and settings.

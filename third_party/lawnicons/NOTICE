@@ -1,0 +1,10 @@
+Lawnicons
+https://github.com/LawnchairLauncher/lawnicons
+
+The monochrome line icons and the component-to-glyph map bundled with
+Righetta (assets/lawnicons.rgic) are derived from Lawnicons by the
+Lawnchair contributors. That work is licensed under the Apache License,
+Version 2.0. A copy is in this directory (LICENSE).
+
+Righetta packs the SVG geometry into a single asset. The glyphs are
+unchanged line art, drawn with the active theme colors.
