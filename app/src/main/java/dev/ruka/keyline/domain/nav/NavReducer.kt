@@ -43,7 +43,8 @@ object SettingsRows {
     const val THEMES = 13
     const val SCRUB_HAPTICS = 14
     const val LAUNCH_ON_RELEASE = 15
-    const val COUNT = 16
+    const val UPDATE_LOG = 16
+    const val COUNT = 17
 }
 
 object ActionRows {
@@ -113,6 +114,7 @@ sealed interface Effect {
     data object OpenUsageAccess : Effect
     data object ToggleAutoUpdate : Effect
     data object CheckForUpdate : Effect
+    data object ShowUpdateLog : Effect
     data class CycleGridCount(val delta: Int) : Effect
     data class CycleGesture(val delta: Int) : Effect
     data class CommitFeed(val text: String, val topic: Boolean) : Effect
@@ -280,6 +282,7 @@ object NavReducer {
                 SettingsRows.THEMES -> NavOutcome(state.copy(page = Page.Themes, themeCustomFocus = false), Effect.None)
                 SettingsRows.SCRUB_HAPTICS -> NavOutcome(state, Effect.ToggleScrubHaptics)
                 SettingsRows.LAUNCH_ON_RELEASE -> NavOutcome(state, Effect.ToggleLaunchOnRelease)
+                SettingsRows.UPDATE_LOG -> NavOutcome(state, Effect.ShowUpdateLog)
                 SettingsRows.HIDDEN -> NavOutcome(
                     state.copy(page = Page.Hidden, hiddenSelection = 0),
                     Effect.None,

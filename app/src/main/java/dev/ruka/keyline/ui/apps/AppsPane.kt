@@ -2,13 +2,14 @@ package dev.ruka.keyline.ui.apps
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import dev.ruka.keyline.ui.components.EdgeScrub
 import dev.ruka.keyline.ui.components.SelectionHaptic
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -98,7 +99,10 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
                             },
                             onSelect = actions::onResultSelect,
                             onLaunch = actions::onResultClick,
-                            modifier = Modifier.align(Alignment.CenterEnd),
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .fillMaxWidth(0.40f),
                         )
                     }
                 }

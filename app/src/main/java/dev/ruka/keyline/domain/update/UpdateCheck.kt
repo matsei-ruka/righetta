@@ -1,20 +1,41 @@
 package dev.ruka.keyline.domain.update
 
-import java.net.URI
 import java.security.MessageDigest
 
 object UpdateUrls {
     fun httpsOrNull(raw: String): String? {
         val trimmed = raw.trim()
-        val uri = try {
-            URI(trimmed)
-        } catch (_: Exception) {
-            return null
-        }
-        if (!uri.scheme.equals("https", ignoreCase = true)) return null
-        if (uri.host.isNullOrBlank()) return null
-        if (uri.userInfo != null) return null
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return null
+        if (trimmed.any { it.isWhitespace() }) return null
+        val authority = trimmed.substringAfter("://").substringBefore('/').substringBefore('?')
+        if (authority.contains('@')) return null
+        val host = hostOf(trimmed) ?: return null
+        if (host.isBlank()) return null
         return trimmed
+    }
+
+    fun hostOf(url: String): String? {
+        val rest = url.substringAfter("://", "")
+        if (rest.isEmpty()) return null
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (authority.isBlank()) return null
+        return authority.substringBefore(':').lowercase()
+    }
+
+    fun allowedDownloadHost(host: String): Boolean {
+        val name = host.lowercase()
+        if (name == "github.com") return true
+        if (name == "cdn.jsdelivr.net") return true
+        if (name == "objects.githubusercontent.com") return true
+        if (name == "release-assets.githubusercontent.com") return true
+        if (name == "raw.githubusercontent.com") return true
+        if (name.endsWith(".githubusercontent.com")) return true
+        return false
+    }
+
+    fun withCacheBust(url: String, stamp: Long): String {
+        val join = if (url.contains('?')) "&" else "?"
+        return "$url${join}righetta=$stamp"
     }
 }
 

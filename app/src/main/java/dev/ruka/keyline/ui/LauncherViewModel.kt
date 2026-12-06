@@ -222,8 +222,12 @@ class LauncherViewModel(
                 persist(current, outcome.state) { preferencesRepository.setAutoUpdateCheck(enabled) }
             }
             Effect.CheckForUpdate -> {
-                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
-                viewModelScope.launch { UpdateCoordinator(app).check(manual = true) }
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null, updateConsole = UpdateConsoleMode.Check))
+                viewModelScope.launch(Dispatchers.IO) { UpdateCoordinator(app).check(manual = true) }
+            }
+            Effect.ShowUpdateLog -> {
+                dev.ruka.keyline.update.UpdateLog.load(app)
+                _state.value = current.copy(nav = outcome.state, updateConsole = UpdateConsoleMode.Review)
             }
             is Effect.CycleGridCount -> persist(current, outcome.state) { preferencesRepository.cycleGridCount(effect.delta) }
             is Effect.CycleGesture -> persist(current, outcome.state) {
@@ -443,7 +447,8 @@ class LauncherViewModel(
     }
 
     override fun acceptUpdate() {
-        viewModelScope.launch {
+        _state.value = _state.value.copy(updateConsole = UpdateConsoleMode.Install)
+        viewModelScope.launch(Dispatchers.IO) {
             when (val result = UpdateCoordinator(app).install()) {
                 is IntentOrNull.Settings -> {
                     installWhenPermitted = true
@@ -451,6 +456,34 @@ class LauncherViewModel(
                 }
                 IntentOrNull.None -> Unit
             }
+        }
+    }
+
+    override fun openUpdateCheck() {
+        _state.value = _state.value.copy(updateConsole = UpdateConsoleMode.Check)
+        viewModelScope.launch(Dispatchers.IO) { UpdateCoordinator(app).check(manual = true) }
+    }
+
+    override fun openUpdateLog() {
+        dev.ruka.keyline.update.UpdateLog.load(app)
+        _state.value = _state.value.copy(updateConsole = UpdateConsoleMode.Review)
+    }
+
+    override fun closeUpdateConsole() {
+        _state.value = _state.value.copy(updateConsole = null)
+    }
+
+    override fun resumeInstallPermission() {
+        val installer = dev.ruka.keyline.update.UpdateInstaller(app)
+        installWhenPermitted = true
+        _requests.tryEmit(HostRequest.UnknownSources(installer.unknownSourcesIntent()))
+    }
+
+    override fun retryUpdateConsole() {
+        when (_state.value.updateConsole) {
+            UpdateConsoleMode.Install -> acceptUpdate()
+            UpdateConsoleMode.Review -> openUpdateCheck()
+            UpdateConsoleMode.Check, null -> openUpdateCheck()
         }
     }
 

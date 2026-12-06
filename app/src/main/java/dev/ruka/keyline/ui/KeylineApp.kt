@@ -167,7 +167,12 @@ fun KeylineApp(
             }
             homeMenu.value?.let { HomeMenuOverlay(it) }
             state.updateOffer?.let { offer ->
-                UpdatePrompt(manifest = offer, status = state.updateStatus, actions = actions)
+                if (state.updateConsole == null) {
+                    UpdatePrompt(manifest = offer, status = state.updateStatus, actions = actions)
+                }
+            }
+            state.updateConsole?.let {
+                dev.ruka.keyline.ui.update.UpdateConsole(state, actions)
             }
             if (state.gestureHint) {
                 AccessibilityHint(onOpen = actions::openAccessibilitySettings, onLater = actions::dismissGestureHint)
@@ -216,37 +221,39 @@ private fun AccessibilityHint(onOpen: () -> Unit, onLater: () -> Unit) {
 @Composable
 private fun Footer(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
-    val hint = when (state.nav.page) {
+    val hint: Int? = when (state.nav.page) {
         Page.Home -> R.string.hint_home
         Page.Widgets -> R.string.hint_widgets
         Page.WidgetPicker -> R.string.hint_picker
         Page.Apps -> if (state.nav.query.isEmpty()) R.string.hint_apps else R.string.hint_search
-        Page.Settings -> R.string.hint_settings
-        Page.Gestures -> R.string.hint_settings
-        Page.Feeds -> R.string.hint_settings
-        Page.Themes -> R.string.hint_themes
-        Page.ThemeCustom -> R.string.hint_settings
+        Page.Settings -> null
+        Page.Gestures -> null
+        Page.Feeds -> null
+        Page.Themes -> null
+        Page.ThemeCustom -> null
         Page.Hidden -> R.string.hint_hidden
         Page.Actions -> R.string.hint_actions
     }
     val message = when (state.notice) {
         Notice.OpenFailed -> stringResource(R.string.notice_open_failed)
         Notice.SaveFailed -> stringResource(R.string.notice_save_failed)
-        null -> stringResource(hint)
+        null -> hint?.let { stringResource(it) }.orEmpty()
     }
     val messageColor = if (state.notice != null) colors.accent else colors.tertiary
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
         Hairline()
         Spacer(Modifier.height(8.dp))
-        BasicText(
-            text = message,
-            style = TextStyle(
-                color = messageColor,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                fontFamily = LocalLook.current.uiFamily,
-            ),
-        )
+        if (message.isNotEmpty()) {
+            BasicText(
+                text = message,
+                style = TextStyle(
+                    color = messageColor,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontFamily = LocalLook.current.uiFamily,
+                ),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

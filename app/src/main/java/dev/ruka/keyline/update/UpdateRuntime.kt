@@ -37,3 +37,48 @@ object UpdateBus {
 object AppVisibility {
     val resumed = AtomicBoolean(false)
 }
+
+/** Plain-text update trace. Query strings are stripped so signed URLs are not stored. */
+object UpdateLog {
+    private val _lines = MutableStateFlow<List<String>>(emptyList())
+    val lines: StateFlow<List<String>> = _lines.asStateFlow()
+
+    fun clear() {
+        _lines.value = emptyList()
+    }
+
+    fun line(step: String, message: String) {
+        val row = "${stamp()}  $step  $message"
+        _lines.value = (_lines.value + row).takeLast(400)
+    }
+
+    fun error(step: String, error: Throwable) {
+        val detail = error.message?.take(300)?.let { " $it" }.orEmpty()
+        line(step, "ERROR ${error.javaClass.simpleName}$detail")
+    }
+
+    fun text(): String = _lines.value.joinToString("\n")
+
+    fun persist(context: android.content.Context) {
+        runCatching {
+            logFile(context).writeText(text())
+        }
+    }
+
+    fun load(context: android.content.Context) {
+        val stored = runCatching { logFile(context).readText() }.getOrNull().orEmpty()
+        _lines.value = if (stored.isBlank()) emptyList() else stored.lines().takeLast(400)
+    }
+
+    fun safeUrl(url: String): String {
+        val cut = url.indexOf('?')
+        return if (cut >= 0) url.substring(0, cut) + "?…" else url
+    }
+
+    private fun logFile(context: android.content.Context) = java.io.File(context.filesDir, "update-log.txt")
+
+    private fun stamp(): String {
+        val now = java.time.LocalTime.now()
+        return "%02d:%02d:%02d".format(now.hour, now.minute, now.second)
+    }
+}

@@ -7,6 +7,7 @@ import dev.ruka.keyline.domain.update.UpdateDecision
 import dev.ruka.keyline.domain.update.UpdateManifest
 import dev.ruka.keyline.domain.update.UpdateManifestJson
 import dev.ruka.keyline.domain.update.UpdateOffer
+import dev.ruka.keyline.domain.update.UpdateUrls
 import java.io.File
 
 internal class UpdateCoordinator(context: Context) {
@@ -27,7 +28,9 @@ internal class UpdateCoordinator(context: Context) {
     suspend fun check(manual: Boolean) {
         try {
             checkUnchecked(manual)
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            UpdateLog.error("check", error)
+            UpdateLog.persist(app)
             UpdateBus.status(if (manual) UpdateStatus.Failed else UpdateStatus.Idle)
         }
     }
@@ -35,8 +38,12 @@ internal class UpdateCoordinator(context: Context) {
     private suspend fun checkUnchecked(manual: Boolean) {
         val prefs = preferences.current()
         if (!manual && !prefs.autoUpdateCheck) return
+        UpdateLog.clear()
+        UpdateLog.line("check", "installed versionCode ${BuildConfig.VERSION_CODE} (${BuildConfig.VERSION_NAME})")
+        UpdateLog.line("check", "install unknown apps ${if (installer.canInstall()) "allowed" else "not allowed"}")
         UpdateBus.status(UpdateStatus.Checking)
-        val manifest = fetch()
+        val manifest = fetch(manual)
+        UpdateLog.persist(app)
         if (manifest == null) {
             val stored = storedOffer(prefs.skippedUpdateCode)
             if (stored != null) publish(stored) else UpdateBus.status(if (manual) UpdateStatus.Failed else UpdateStatus.Idle)
@@ -44,16 +51,26 @@ internal class UpdateCoordinator(context: Context) {
         }
         when (val decision = UpdateOffer.decide(manifest, BuildConfig.VERSION_CODE, android.os.Build.VERSION.SDK_INT, prefs.skippedUpdateCode)) {
             is UpdateDecision.Available -> {
+                UpdateLog.line("check", "decision update available ${decision.manifest.versionName}")
                 preferences.setUpdateOffer(UpdateManifestJson.encode(manifest))
                 publish(manifest)
             }
-            else -> {
+            UpdateDecision.Skipped -> {
+                UpdateLog.line("check", "decision skipped ${manifest.versionName}")
+                preferences.setUpdateOffer(null)
+                UpdateBus.offer(null)
+                UpdateNotifier.cancel(app)
+                UpdateBus.status(UpdateStatus.Idle)
+            }
+            UpdateDecision.None -> {
+                UpdateLog.line("check", "decision up to date")
                 preferences.setUpdateOffer(null)
                 UpdateBus.offer(null)
                 UpdateNotifier.cancel(app)
                 UpdateBus.status(if (manual) UpdateStatus.UpToDate else UpdateStatus.Idle)
             }
         }
+        UpdateLog.persist(app)
     }
 
     suspend fun later() {
@@ -83,7 +100,9 @@ internal class UpdateCoordinator(context: Context) {
     suspend fun install(): IntentOrNull {
         return try {
             installUnchecked()
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            UpdateLog.error("install", error)
+            UpdateLog.persist(app)
             UpdateBus.status(UpdateStatus.Failed)
             IntentOrNull.None
         }
@@ -98,35 +117,54 @@ internal class UpdateCoordinator(context: Context) {
             UpdateBus.status(UpdateStatus.NeedPermission)
             return IntentOrNull.Settings(installer.unknownSourcesIntent())
         }
+        UpdateLog.line("download", "apk ${UpdateLog.safeUrl(manifest.apkUrl)}")
+        UpdateLog.line("download", "expected sha256 ${manifest.sha256}")
         UpdateBus.status(UpdateStatus.Downloading)
-        val file = File(app.cacheDir, "keyline-update.apk")
+        val file = File(app.filesDir, "update.apk")
         val verified = try {
-            HttpsFetch.file(manifest.apkUrl, file, MAX_APK_BYTES)
+            var lastReport = 0L
+            HttpsFetch.file(manifest.apkUrl, file, MAX_APK_BYTES) { read, total ->
+                if (read - lastReport >= 256L * 1024L || (total > 0 && read >= total)) {
+                    lastReport = read
+                    val percent = if (total > 0) " ${read * 100 / total}%" else ""
+                    UpdateLog.line("download", "$read bytes$percent")
+                }
+            }
             verifier.verify(file, manifest.sha256)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             file.delete()
+            UpdateLog.error("download", error)
+            UpdateLog.persist(app)
             UpdateBus.status(UpdateStatus.Failed)
             return IntentOrNull.None
         }
         when (verified) {
-            VerifiedApk.Checksum -> {
+            is VerifiedApk.Checksum -> {
+                UpdateLog.line("verify", "sha256 mismatch actual ${verified.actual}")
                 file.delete()
+                UpdateLog.persist(app)
                 UpdateBus.status(UpdateStatus.ChecksumMismatch)
                 return IntentOrNull.None
             }
-            VerifiedApk.Identity -> {
+            is VerifiedApk.Identity -> {
+                UpdateLog.line("verify", "signer check failed ${verified.detail}")
                 file.delete()
+                UpdateLog.persist(app)
                 UpdateBus.status(UpdateStatus.NotKeyline)
                 return IntentOrNull.None
             }
-            VerifiedApk.Ok -> Unit
+            VerifiedApk.Ok -> UpdateLog.line("verify", "sha256 match and signer accepted")
         }
         return try {
-            installer.commit(file)
+            val session = installer.commit(file)
+            UpdateLog.line("install", "PackageInstaller session $session committed")
+            UpdateLog.persist(app)
             UpdateNotifier.cancel(app)
             IntentOrNull.None
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             file.delete()
+            UpdateLog.error("install", error)
+            UpdateLog.persist(app)
             UpdateBus.status(UpdateStatus.Failed)
             IntentOrNull.None
         }
@@ -144,11 +182,54 @@ internal class UpdateCoordinator(context: Context) {
         return (decision as? UpdateDecision.Available)?.manifest
     }
 
-    private fun fetch(): UpdateManifest? = try {
-        val body = HttpsFetch.bytes(BuildConfig.UPDATE_MANIFEST_URL, MAX_MANIFEST_BYTES)
-        UpdateManifestJson.parse(body.toString(Charsets.UTF_8))
-    } catch (_: Exception) {
-        null
+    private fun fetch(manual: Boolean): UpdateManifest? {
+        val stamp = System.currentTimeMillis()
+        val urls = manifestUrls(manual, stamp)
+        var last: Exception? = null
+        for (url in urls) {
+            try {
+                if (!UpdateUrls.allowedDownloadHost(UpdateUrls.hostOf(url.substringBefore('?')).orEmpty()) &&
+                    !url.contains("10.0.2.2") && !url.contains("127.0.0.1")
+                ) {
+                    UpdateLog.line("manifest", "skipped host ${UpdateUrls.hostOf(url)}")
+                    continue
+                }
+                val body = HttpsFetch.bytes(url, MAX_MANIFEST_BYTES, step = "manifest")
+                val text = body.toString(Charsets.UTF_8)
+                val parsed = UpdateManifestJson.parse(text)
+                if (parsed == null) {
+                    UpdateLog.line("manifest", "ERROR could not parse update.json (${text.length} chars)")
+                    continue
+                }
+                UpdateLog.line(
+                    "manifest",
+                    "parsed versionCode ${parsed.versionCode} versionName ${parsed.versionName} minSdk ${parsed.minSdk}",
+                )
+                return parsed
+            } catch (error: Exception) {
+                last = error
+                UpdateLog.error("manifest", error)
+            }
+        }
+        if (last != null) UpdateLog.line("manifest", "every source failed")
+        return null
+    }
+
+    private fun manifestUrls(manual: Boolean, stamp: Long): List<String> {
+        val override = runCatching {
+            File(app.filesDir, "update-url.txt").readText().lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+        }.getOrNull()
+        if (!override.isNullOrBlank()) {
+            UpdateLog.line("manifest", "using local override")
+            return listOf(if (manual) UpdateUrls.withCacheBust(override, stamp) else override)
+        }
+        val primary = BuildConfig.UPDATE_MANIFEST_URL
+        val sources = listOf(
+            primary,
+            "https://cdn.jsdelivr.net/gh/matsei-ruka/righetta@main/update.json",
+            "https://github.com/matsei-ruka/righetta/raw/main/update.json",
+        )
+        return if (manual) sources.map { UpdateUrls.withCacheBust(it, stamp) } else sources
     }
 
     private companion object {

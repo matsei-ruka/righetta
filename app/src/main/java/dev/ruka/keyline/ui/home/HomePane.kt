@@ -32,7 +32,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +54,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,8 +74,10 @@ import dev.ruka.keyline.ui.LauncherUiState
 import dev.ruka.keyline.ui.components.AppRow
 import dev.ruka.keyline.ui.components.EdgeScrub
 import dev.ruka.keyline.ui.components.ListSpan
+import dev.ruka.keyline.ui.components.RootPoint
 import dev.ruka.keyline.ui.components.SelectionHaptic
 import dev.ruka.keyline.ui.components.rememberListSpan
+import dev.ruka.keyline.ui.components.rememberRootPoint
 import dev.ruka.keyline.ui.components.TextAction
 import dev.ruka.keyline.ui.components.rememberAppIcon
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
@@ -84,6 +87,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 
 @Composable
 fun HomePane(
@@ -163,14 +167,53 @@ fun HomePane(
         onDispose { onMenu(null) }
     }
     val pinnedKeys = state.preferences.pinnedOrder.toSet()
+    val listSpan = remember { ListSpan() }
+    val paneOrigin = remember { RootPoint() }
     Box(
         Modifier
             .fillMaxSize()
+            .rememberRootPoint(paneOrigin)
             .pointerInput(editing) {
-                detectTapGestures(
-                    onLongPress = { openMenu() },
-                    onTap = { menu = false },
-                )
+                // A drag must not become a long-press. detectTapGestures fires even
+                // after the finger has moved, which steals a slow scrub.
+                val slop = viewConfiguration.touchSlop
+                val timeout = viewConfiguration.longPressTimeoutMillis
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val rootX = paneOrigin.x + down.position.x
+                    val rootY = paneOrigin.y + down.position.y
+                    val margin = 24.dp.toPx()
+                    val inScrubZone = !editing && listSpan.height > 0f &&
+                        rootX >= listSpan.left + listSpan.width * 0.60f &&
+                        rootY >= listSpan.top - margin &&
+                        rootY <= listSpan.top + listSpan.height + margin
+                    if (inScrubZone || down.isConsumed) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.all { !it.pressed }) break
+                        }
+                        return@awaitEachGesture
+                    }
+                    val origin = down.position
+                    try {
+                        withTimeout(timeout) {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: return@withTimeout
+                                if (change.isConsumed) return@withTimeout
+                                val dx = change.position.x - origin.x
+                                val dy = change.position.y - origin.y
+                                if (dx * dx + dy * dy > slop * slop) return@withTimeout
+                                if (!change.pressed) {
+                                    menu = false
+                                    return@withTimeout
+                                }
+                            }
+                        }
+                    } catch (_: PointerEventTimeoutCancellationException) {
+                        openMenu()
+                    }
+                }
             },
     ) {
     if (editing) {
@@ -204,11 +247,12 @@ fun HomePane(
                 0
             }
             val widgetHeights = widgets.map { widgetSlotDp(it, eventLines).value }
-            val rowDp = with(LocalDensity.current) { (12.dp + 22.sp.toDp() * 1.18f).coerceAtLeast(36.dp).value }
+            val density = LocalDensity.current
+            val rowDp = with(density) { (12.dp + 22.sp.toDp() * 1.18f).coerceAtLeast(36.dp).value }
             val fit = HomeFit.maxApps(maxHeight.value, widgetHeights, rowDp)
             SideEffect { actions.reportHomeFit(fit) }
             val apps = state.homeApps.take(fit)
-            val listSpan = remember { ListSpan() }
+            val columnOrigin = remember { RootPoint() }
             SelectionHaptic(
                 selected = if (state.nav.eventFocus < 0) appSelection else -1,
                 enabled = state.preferences.scrubHaptics,
@@ -216,7 +260,8 @@ fun HomePane(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .centerSwipes(onSwipeDown, onSwipeUp, listSpan),
+                    .rememberRootPoint(columnOrigin)
+                    .centerSwipes(onSwipeDown, onSwipeUp, listSpan, columnOrigin),
             ) {
                 widgets.forEachIndexed { index, widget ->
                     val slot = if (widget.kind == WidgetKind.App) {
@@ -244,7 +289,7 @@ fun HomePane(
                             hostedWidget = hostedWidget,
                             onTimeClick = onTimeClick,
                             onDateClick = onDateClick,
-                            onSwipeDown = {},
+                            onSwipeDown = onSwipeDown,
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -273,31 +318,46 @@ fun HomePane(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    else -> Box(Modifier.fillMaxWidth().rememberListSpan(listSpan)) {
-                        Column {
-                            apps.forEachIndexed { index, app ->
-                                AppRow(
-                                    label = app.label,
-                                    subtitle = null,
-                                    selected = state.nav.eventFocus < 0 && index == appSelection,
-                                    compact = true,
-                                    pinned = app.key in pinnedKeys,
-                                    icon = forcedIcon,
-                                    packageName = app.packageName,
-                                    activityName = app.activityName,
-                                    onClick = { actions.onPinClick(index) },
-                                    onLongClick = { actions.onPinLongClick(index) },
-                                )
+                    else -> {
+                        var listHeight by remember { mutableStateOf(0.dp) }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 20.dp)
+                                .rememberListSpan(listSpan),
+                        ) {
+                            Column(
+                                Modifier.onGloballyPositioned { coords ->
+                                    listHeight = with(density) { coords.size.height.toDp() }
+                                },
+                            ) {
+                                apps.forEachIndexed { index, app ->
+                                    AppRow(
+                                        label = app.label,
+                                        subtitle = null,
+                                        selected = state.nav.eventFocus < 0 && index == appSelection,
+                                        compact = true,
+                                        pinned = app.key in pinnedKeys,
+                                        icon = forcedIcon,
+                                        packageName = app.packageName,
+                                        activityName = app.activityName,
+                                        onClick = { actions.onPinClick(index) },
+                                        onLongClick = { actions.onPinLongClick(index) },
+                                    )
+                                }
                             }
+                            EdgeScrub(
+                                count = apps.size,
+                                launchOnRelease = state.preferences.launchOnRelease,
+                                letter = { index -> apps[index].label.take(1).uppercase() },
+                                onSelect = actions::onHomeSelect,
+                                onLaunch = actions::onPinClick,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .height(listHeight)
+                                    .fillMaxWidth(0.40f),
+                            )
                         }
-                        EdgeScrub(
-                            count = apps.size,
-                            launchOnRelease = state.preferences.launchOnRelease,
-                            letter = { index -> apps[index].label.take(1).uppercase() },
-                            onSelect = actions::onHomeSelect,
-                            onLaunch = actions::onPinClick,
-                            modifier = Modifier.align(Alignment.CenterEnd),
-                        )
                     }
                 }
                 Spacer(
@@ -328,25 +388,36 @@ private fun Modifier.centerSwipes(
     onSwipeDown: () -> Unit,
     onSwipeUp: () -> Unit,
     listSpan: ListSpan,
+    columnOrigin: RootPoint,
 ): Modifier = pointerInput(onSwipeDown, onSwipeUp) {
     awaitEachGesture {
-        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
         val origin = first.position
+        val rootX = columnOrigin.x + origin.x
+        val rootY = columnOrigin.y + origin.y
+        val margin = 24.dp.toPx()
+        // ListSpan is in root coordinates. Comparing it to this column's local
+        // position used to miss the list entirely and let the drag open notifications.
         val inScrubZone = listSpan.height > 0f &&
-            origin.x >= size.width * 0.68f &&
-            origin.y >= listSpan.top &&
-            origin.y <= listSpan.top + listSpan.height
+            rootX >= listSpan.left + listSpan.width * 0.60f &&
+            rootY >= listSpan.top - margin &&
+            rootY <= listSpan.top + listSpan.height + margin
         var dx = 0f
         var dy = 0f
+        var stolen = inScrubZone
         while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val event = awaitPointerEvent(PointerEventPass.Main)
             val pressed = event.changes.filter { it.pressed }
             val change = event.changes.firstOrNull() ?: break
-            if (inScrubZone) break
+            if (change.isConsumed) stolen = true
+            if (stolen) {
+                if (pressed.isEmpty()) break
+                continue
+            }
             dx = change.position.x - origin.x
             dy = change.position.y - origin.y
             val vertical = kotlin.math.abs(dy) > 64f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.3f
-            if (vertical && event.changes.none { it.isConsumed }) event.changes.forEach { it.consume() }
+            if (vertical) event.changes.forEach { it.consume() }
             if (pressed.isEmpty()) {
                 if (vertical && dy > 0f) onSwipeDown()
                 else if (vertical && dy < 0f) onSwipeUp()

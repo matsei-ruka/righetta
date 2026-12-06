@@ -1,9 +1,9 @@
 {
-  "versionCode": 15,
-  "versionName": "0.7.3",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.3/righetta-0.7.3.apk",
-  "sha256": "ec53df6029cf29f08387947c47e066e3b5f86c91ebe3c036cab76156aa41dcb4",
+  "versionCode": 16,
+  "versionName": "0.7.4",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.4/righetta-0.7.4.apk",
+  "sha256": "4b8bc5023968a3a9fe08addaa3be84f6eaf6d1fe9e011606e1112580cefa9fe4",
   "minSdk": 35,
-  "releaseNotes": "Scrub the right edge to pick apps, with haptics and an enlarged selection.",
+  "releaseNotes": "Updater fixes and a full-screen update log.",
   "mandatory": false
 }

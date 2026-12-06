@@ -12,6 +12,8 @@ import dev.ruka.keyline.domain.update.UpdateManifest
 import dev.ruka.keyline.domain.widget.WidgetChoice
 import dev.ruka.keyline.update.UpdateStatus
 
+enum class UpdateConsoleMode { Check, Install, Review }
+
 enum class Notice {
     OpenFailed,
     SaveFailed,
@@ -37,6 +39,7 @@ data class LauncherUiState(
     val pinFlashPinned: Boolean? = null,
     val updateOffer: UpdateManifest? = null,
     val updateStatus: UpdateStatus = UpdateStatus.Idle,
+    val updateConsole: UpdateConsoleMode? = null,
     val gridApps: List<AppRecord> = emptyList(),
     val articles: List<Article> = emptyList(),
     val newsOffline: Boolean = false,
@@ -73,6 +76,11 @@ interface LauncherActions {
     fun onEventClick(index: Int)
     fun onPickerClick(index: Int)
     fun acceptUpdate() {}
+    fun openUpdateCheck() {}
+    fun openUpdateLog() {}
+    fun closeUpdateConsole() {}
+    fun retryUpdateConsole() {}
+    fun resumeInstallPermission() {}
     fun deferUpdate() {}
     fun skipUpdate() {}
     fun showPanel(panel: HomePanel) {}

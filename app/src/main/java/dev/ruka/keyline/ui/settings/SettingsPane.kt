@@ -146,6 +146,7 @@ private fun settingsLabel(row: Int): String = when (row) {
     SettingsRows.THEMES -> stringResource(R.string.settings_themes)
     SettingsRows.SCRUB_HAPTICS -> stringResource(R.string.settings_scrub_haptics)
     SettingsRows.LAUNCH_ON_RELEASE -> stringResource(R.string.settings_launch_on_release)
+    SettingsRows.UPDATE_LOG -> stringResource(R.string.settings_update_log)
     else -> ""
 }
 

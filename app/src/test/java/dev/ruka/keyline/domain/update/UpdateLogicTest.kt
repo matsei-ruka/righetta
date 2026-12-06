@@ -68,6 +68,14 @@ class UpdateLogicTest {
         assertNull(UpdateManifestJson.parse(badHash))
         assertNull(UpdateManifestJson.parse("{"))
         assertNull(UpdateUrls.httpsOrNull("http://github.com/a.apk"))
+        val longUrl = "https://release-assets.githubusercontent.com/asset?sig=" + "a".repeat(800)
+        assertEquals(longUrl, UpdateUrls.httpsOrNull(longUrl))
+        assertTrue(UpdateUrls.allowedDownloadHost("release-assets.githubusercontent.com"))
+        assertTrue(UpdateUrls.allowedDownloadHost("objects.githubusercontent.com"))
+        assertTrue(UpdateUrls.allowedDownloadHost("cdn.jsdelivr.net"))
+        val jsDelivr = "https://cdn.jsdelivr.net/gh/matsei-ruka/righetta@main/update.json"
+        assertEquals(jsDelivr, UpdateUrls.httpsOrNull(jsDelivr))
+        assertFalse(UpdateUrls.allowedDownloadHost("example.com"))
         assertEquals(
             "https://github.com/matsei-ruka/keyline/releases/download/v0.5.0/keyline-0.5.0.apk",
             UpdateUrls.httpsOrNull(manifest().apkUrl),

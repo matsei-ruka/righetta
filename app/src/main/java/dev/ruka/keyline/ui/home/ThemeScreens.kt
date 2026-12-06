@@ -225,10 +225,6 @@ fun ThemeCustomizePane(state: LauncherUiState, actions: LauncherActions) {
                 )
             }
         }
-        BasicText(
-            text = "Left and right change the row. Enter on Wallpaper picks a photo when the background is Gallery.",
-            style = keylineText(colors.tertiary, 13.sp),
-        )
     }
 }
 
