@@ -11,6 +11,19 @@ val keystorePropertiesFile = rootProject.file("keystore.properties")
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
+fun javaStringLiteral(value: String): String = buildString {
+    append('"')
+    value.forEach { char ->
+        when (char) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\n', '\r' -> Unit
+            else -> append(char)
+        }
+    }
+    append('"')
+}
+
 fun signingValue(env: String, property: String): String? =
     System.getenv(env)?.takeIf { it.isNotBlank() }
         ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
@@ -32,13 +45,24 @@ android {
         applicationId = "dev.ruka.keyline"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 17
-        versionName = "0.7.5"
+        versionCode = 18
+        versionName = "0.7.6"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
             "\"https://raw.githubusercontent.com/matsei-ruka/righetta/main/update.json\"",
         )
+        buildConfigField(
+            "String",
+            "TELEMETRY_URL",
+            "\"https://api2.cursor.sh/automations/webhook/1485c513-b578-5589-abe6-9b23ef46ffa8\"",
+        )
+        val telemetryToken = (
+            System.getenv("RIGHETTA_TELEMETRY_TOKEN")
+                ?: keystoreProperties.getProperty("telemetryToken")
+                ?: ""
+            ).trim()
+        buildConfigField("String", "TELEMETRY_TOKEN", javaStringLiteral(telemetryToken))
     }
 
     signingConfigs {
@@ -177,7 +201,7 @@ tasks.register("writeUpdateManifest") {
               "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v$versionName/righetta-$versionName.apk",
               "sha256": "$digest",
               "minSdk": $minSdk,
-              "releaseNotes": "Search caret no longer shifts the list.",
+              "releaseNotes": "Install button in the update log.",
               "mandatory": false
             }
             """.trimIndent() + "\n",

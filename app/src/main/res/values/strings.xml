@@ -44,6 +44,7 @@
     <string name="settings_usage">Usage access</string>
     <string name="settings_auto_update">Check for updates</string>
     <string name="settings_check_update">Check now</string>
+    <string name="settings_install_ping">Anonymous install ping</string>
     <string name="settings_grid">App grid</string>
     <string name="settings_gestures">Gestures</string>
     <string name="settings_feeds">Feeds</string>
@@ -52,6 +53,10 @@
     <string name="settings_launch_on_release">Launch on release</string>
     <string name="settings_update_log">Last update log</string>
     <string name="update_console_title">Update</string>
+    <string name="update_console_available">Update available: %1$s</string>
+    <string name="update_console_install">Install</string>
+    <string name="update_console_current">Up to date</string>
+    <string name="update_console_permission">Install unknown apps</string>
     <string name="update_retry">Retry</string>
     <string name="update_copy">Copy log</string>
     <string name="update_close">Close</string>

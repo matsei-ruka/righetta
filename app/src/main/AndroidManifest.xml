@@ -4,7 +4,8 @@
 
     <!--
       Launchable apps are visible through the MAIN/LAUNCHER query below.
-      INTERNET is used only to read update.json and download a Righetta APK, https only.
+      INTERNET reads update.json, downloads a Righetta APK, and can send one
+      anonymous install ping. All of those are https only.
       REQUEST_INSTALL_PACKAGES is used only to install that APK.
       Calendar is read-only. Usage access is optional and granted in system settings.
     -->

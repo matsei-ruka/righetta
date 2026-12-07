@@ -44,8 +44,13 @@ class KeylineApplication : Application() {
                 if (!WorkManager.isInitialized()) {
                     WorkManager.initialize(this@KeylineApplication, Configuration.Builder().build())
                 }
-                val enabled = PreferencesRepository(this@KeylineApplication).preferences.first().autoUpdateCheck
-                if (enabled) UpdateScheduler.ensure(this@KeylineApplication)
+                val prefs = PreferencesRepository(this@KeylineApplication).preferences.first()
+                if (prefs.autoUpdateCheck) UpdateScheduler.ensure(this@KeylineApplication)
+                if (prefs.installPing) {
+                    dev.ruka.keyline.telemetry.InstallPingScheduler.ensure(this@KeylineApplication)
+                } else {
+                    dev.ruka.keyline.telemetry.InstallPingScheduler.cancel(this@KeylineApplication)
+                }
             } catch (_: Throwable) {
                 // A failed update scheduler must not take down the home screen.
             }

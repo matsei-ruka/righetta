@@ -37,14 +37,15 @@ object SettingsRows {
     const val USAGE = 7
     const val AUTO_UPDATE = 8
     const val CHECK_UPDATE = 9
-    const val GRID_COUNT = 10
-    const val GESTURES = 11
-    const val FEEDS = 12
-    const val THEMES = 13
-    const val SCRUB_HAPTICS = 14
-    const val LAUNCH_ON_RELEASE = 15
-    const val UPDATE_LOG = 16
-    const val COUNT = 17
+    const val INSTALL_PING = 10
+    const val GRID_COUNT = 11
+    const val GESTURES = 12
+    const val FEEDS = 13
+    const val THEMES = 14
+    const val SCRUB_HAPTICS = 15
+    const val LAUNCH_ON_RELEASE = 16
+    const val UPDATE_LOG = 17
+    const val COUNT = 18
 }
 
 object ActionRows {
@@ -114,6 +115,7 @@ sealed interface Effect {
     data object OpenUsageAccess : Effect
     data object ToggleAutoUpdate : Effect
     data object CheckForUpdate : Effect
+    data object ToggleInstallPing : Effect
     data object ShowUpdateLog : Effect
     data class CycleGridCount(val delta: Int) : Effect
     data class CycleGesture(val delta: Int) : Effect
@@ -276,6 +278,7 @@ object NavReducer {
                 SettingsRows.USAGE -> NavOutcome(state, Effect.OpenUsageAccess)
                 SettingsRows.AUTO_UPDATE -> NavOutcome(state, Effect.ToggleAutoUpdate)
                 SettingsRows.CHECK_UPDATE -> NavOutcome(state, Effect.CheckForUpdate)
+                SettingsRows.INSTALL_PING -> NavOutcome(state, Effect.ToggleInstallPing)
                 SettingsRows.GRID_COUNT -> NavOutcome(state, Effect.CycleGridCount(1))
                 SettingsRows.GESTURES -> NavOutcome(state.copy(page = Page.Gestures, gestureRow = 0), Effect.None)
                 SettingsRows.FEEDS -> NavOutcome(state.copy(page = Page.Feeds, feedRow = 0, feedQuery = "", feedAdding = false), Effect.None)
@@ -499,6 +502,7 @@ object NavReducer {
             SettingsRows.SCRUB_HAPTICS -> if (delta == 0) Effect.None else Effect.ToggleScrubHaptics
             SettingsRows.LAUNCH_ON_RELEASE -> if (delta == 0) Effect.None else Effect.ToggleLaunchOnRelease
             SettingsRows.AUTO_UPDATE -> if (delta == 0) Effect.None else Effect.ToggleAutoUpdate
+            SettingsRows.INSTALL_PING -> if (delta == 0) Effect.None else Effect.ToggleInstallPing
             SettingsRows.GRID_COUNT -> Effect.CycleGridCount(delta)
             else -> Effect.None
         }

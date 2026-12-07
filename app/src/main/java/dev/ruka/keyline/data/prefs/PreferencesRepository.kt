@@ -100,6 +100,23 @@ class PreferencesRepository internal constructor(
         dataStore.edit { prefs -> prefs[Keys.AUTO_UPDATE] = enabled }
     }
 
+    suspend fun setInstallPing(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[Keys.INSTALL_PING] = enabled }
+    }
+
+    suspend fun installId(): String {
+        current().installId.takeIf { it.isNotBlank() }?.let { return it }
+        val created = java.util.UUID.randomUUID().toString()
+        dataStore.edit { prefs ->
+            if (prefs[Keys.INSTALL_ID].isNullOrBlank()) prefs[Keys.INSTALL_ID] = created
+        }
+        return current().installId.ifBlank { created }
+    }
+
+    suspend fun setTelemetryReported(versionCode: Int) {
+        dataStore.edit { prefs -> prefs[Keys.TELEMETRY_REPORTED] = versionCode }
+    }
+
     suspend fun toggleScrubHaptics() {
         dataStore.edit { prefs ->
             prefs[Keys.SCRUB_HAPTICS] = !(prefs[Keys.SCRUB_HAPTICS] ?: true)
@@ -295,6 +312,9 @@ class PreferencesRepository internal constructor(
         widgetsSeeded = this[Keys.SEEDED] ?: false,
         launches = LaunchHistory.decode(this[Keys.LAUNCHES]),
         autoUpdateCheck = this[Keys.AUTO_UPDATE] ?: true,
+        installPing = this[Keys.INSTALL_PING] ?: true,
+        installId = this[Keys.INSTALL_ID].orEmpty(),
+        telemetryReportedVersion = this[Keys.TELEMETRY_REPORTED],
         skippedUpdateCode = this[Keys.SKIPPED_UPDATE] ?: 0,
         updateOfferJson = this[Keys.UPDATE_OFFER],
         gridCount = FrequentApps.clampGrid(this[Keys.GRID_COUNT] ?: FrequentApps.GRID_DEFAULT),
@@ -342,6 +362,9 @@ class PreferencesRepository internal constructor(
         val SEEDED = booleanPreferencesKey("widgets_seeded")
         val LAUNCHES = stringPreferencesKey("launch_history")
         val AUTO_UPDATE = booleanPreferencesKey("auto_update_check")
+        val INSTALL_PING = booleanPreferencesKey("install_ping")
+        val INSTALL_ID = stringPreferencesKey("install_id")
+        val TELEMETRY_REPORTED = intPreferencesKey("telemetry_reported_version")
         val SKIPPED_UPDATE = intPreferencesKey("skipped_update_code")
         val UPDATE_OFFER = stringPreferencesKey("update_offer")
         val GRID_COUNT = intPreferencesKey("grid_count")

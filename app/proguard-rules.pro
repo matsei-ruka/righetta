@@ -7,6 +7,7 @@
 -keep class dev.ruka.keyline.MainActivity { <init>(); }
 -keep class dev.ruka.keyline.KeylineApplication { <init>(); }
 -keep class dev.ruka.keyline.update.UpdateCheckWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep class dev.ruka.keyline.telemetry.InstallPingWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
 -keep class dev.ruka.keyline.update.UpdateActionReceiver { <init>(); }
 -keep class dev.ruka.keyline.update.UpdateInstallReceiver { <init>(); }
 -keep class dev.ruka.keyline.gesture.KeylineAccessibilityService { <init>(); }

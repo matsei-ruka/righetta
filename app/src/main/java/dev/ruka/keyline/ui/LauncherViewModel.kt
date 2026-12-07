@@ -234,6 +234,15 @@ class LauncherViewModel(
                 if (enabled) UpdateScheduler.ensure(app) else UpdateScheduler.cancel(app)
                 persist(current, outcome.state) { preferencesRepository.setAutoUpdateCheck(enabled) }
             }
+            Effect.ToggleInstallPing -> {
+                val enabled = !current.preferences.installPing
+                if (enabled) {
+                    dev.ruka.keyline.telemetry.InstallPingScheduler.ensure(app)
+                } else {
+                    dev.ruka.keyline.telemetry.InstallPingScheduler.cancel(app)
+                }
+                persist(current, outcome.state) { preferencesRepository.setInstallPing(enabled) }
+            }
             Effect.CheckForUpdate -> {
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null, updateConsole = UpdateConsoleMode.Check))
                 viewModelScope.launch(Dispatchers.IO) { UpdateCoordinator(app).check(manual = true) }

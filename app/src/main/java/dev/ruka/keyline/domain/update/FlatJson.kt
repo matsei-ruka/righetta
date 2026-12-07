@@ -14,6 +14,10 @@ internal class FlatJson private constructor(private val values: Map<String, Json
 
     fun bool(key: String): Boolean? = (values[key] as? JsonValue.Bool)?.value
 
+    fun isNull(key: String): Boolean = values[key] is JsonValue.Null
+
+    fun keys(): Set<String> = values.keys
+
     companion object {
         fun parse(text: String): FlatJson? {
             val parser = Parser(text)

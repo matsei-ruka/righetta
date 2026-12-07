@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,27 +37,48 @@ import dev.ruka.keyline.ui.theme.keylineText
 import dev.ruka.keyline.update.UpdateLog
 import dev.ruka.keyline.update.UpdateStatus
 
+internal enum class ConsolePrimary { Install, Retry, Permission, Close }
+
+/** What Confirm does. An available offer in the check log installs; a failure retries; up to date closes. */
+internal fun consolePrimary(state: LauncherUiState): ConsolePrimary {
+    if (state.updateStatus == UpdateStatus.NeedPermission) return ConsolePrimary.Permission
+    if (state.updateStatus == UpdateStatus.Failed ||
+        state.updateStatus == UpdateStatus.ChecksumMismatch ||
+        state.updateStatus == UpdateStatus.NotKeyline
+    ) {
+        return ConsolePrimary.Retry
+    }
+    val busy = state.updateStatus == UpdateStatus.Checking || state.updateStatus == UpdateStatus.Downloading
+    val looking = state.updateConsole == UpdateConsoleMode.Check || state.updateConsole == UpdateConsoleMode.Review
+    if (state.updateOffer != null && looking && !busy) return ConsolePrimary.Install
+    return ConsolePrimary.Close
+}
+
+/** Enter closes only when it is not installing or still waiting on the network. */
+internal fun consoleConfirmCloses(state: LauncherUiState): Boolean {
+    if (consolePrimary(state) != ConsolePrimary.Close) return false
+    return state.updateStatus != UpdateStatus.Checking && state.updateStatus != UpdateStatus.Downloading
+}
+
 @Composable
 fun UpdateConsole(state: LauncherUiState, actions: LauncherActions) {
     val colors = LocalKeylineColors.current
     val context = LocalContext.current
     val lines by UpdateLog.lines.collectAsState()
     val scroll = rememberScrollState()
-    val failed = state.updateStatus == UpdateStatus.Failed ||
-        state.updateStatus == UpdateStatus.ChecksumMismatch ||
-        state.updateStatus == UpdateStatus.NotKeyline
-    val needsPermission = state.updateStatus == UpdateStatus.NeedPermission
+    val primary = consolePrimary(state)
     LaunchedEffect(lines.size) {
         scroll.scrollTo(scroll.maxValue)
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(primary) {
         actions.setKeyOverlay { command ->
             when (command) {
                 KeyCommand.Confirm -> {
-                    when {
-                        needsPermission -> actions.resumeInstallPermission()
-                        failed -> actions.retryUpdateConsole()
-                        else -> actions.closeUpdateConsole()
+                    when (primary) {
+                        ConsolePrimary.Install -> actions.acceptUpdate()
+                        ConsolePrimary.Retry -> actions.retryUpdateConsole()
+                        ConsolePrimary.Permission -> actions.resumeInstallPermission()
+                        ConsolePrimary.Close -> if (consoleConfirmCloses(state)) actions.closeUpdateConsole()
                     }
                     true
                 }
@@ -76,7 +98,7 @@ fun UpdateConsole(state: LauncherUiState, actions: LauncherActions) {
             .padding(horizontal = 20.dp, vertical = 28.dp),
     ) {
         BasicText(
-            text = androidx.compose.ui.res.stringResource(R.string.update_console_title),
+            text = stringResource(R.string.update_console_title),
             style = keylineText(colors.foreground, 28.sp),
         )
         Spacer(Modifier.height(12.dp))
@@ -88,7 +110,19 @@ fun UpdateConsole(state: LauncherUiState, actions: LauncherActions) {
                 .verticalScroll(scroll),
             style = keylineText(colors.foreground, 13.sp).copy(fontFamily = FontFamily.Monospace, lineHeight = 18.sp),
         )
-        if (failed) {
+        if (primary == ConsolePrimary.Install) {
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                text = stringResource(R.string.update_console_available, state.updateOffer?.versionName.orEmpty()),
+                style = keylineText(colors.accent, 16.sp),
+            )
+        } else if (state.updateStatus == UpdateStatus.UpToDate) {
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                text = stringResource(R.string.update_console_current),
+                style = keylineText(colors.accent, 16.sp),
+            )
+        } else if (primary == ConsolePrimary.Retry) {
             Spacer(Modifier.height(8.dp))
             BasicText(
                 text = lines.lastOrNull { it.contains("ERROR") } ?: "ERROR",
@@ -97,20 +131,26 @@ fun UpdateConsole(state: LauncherUiState, actions: LauncherActions) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
-            if (failed || state.updateConsole == UpdateConsoleMode.Review) {
-                TextAction(androidx.compose.ui.res.stringResource(R.string.update_retry), actions::retryUpdateConsole)
+            if (primary == ConsolePrimary.Install) {
+                TextAction(stringResource(R.string.update_console_install), actions::acceptUpdate)
                 Spacer(Modifier.weight(1f))
             }
-            TextAction(androidx.compose.ui.res.stringResource(R.string.update_copy)) {
+            if (primary == ConsolePrimary.Retry ||
+                (state.updateConsole == UpdateConsoleMode.Review && primary == ConsolePrimary.Close)
+            ) {
+                TextAction(stringResource(R.string.update_retry), actions::retryUpdateConsole)
+                Spacer(Modifier.weight(1f))
+            }
+            TextAction(stringResource(R.string.update_copy)) {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("update", UpdateLog.text()))
             }
             Spacer(Modifier.weight(1f))
-            if (needsPermission) {
-                TextAction("Install unknown apps", actions::resumeInstallPermission)
+            if (primary == ConsolePrimary.Permission) {
+                TextAction(stringResource(R.string.update_console_permission), actions::resumeInstallPermission)
                 Spacer(Modifier.weight(1f))
             }
-            TextAction(androidx.compose.ui.res.stringResource(R.string.update_close), actions::closeUpdateConsole)
+            TextAction(stringResource(R.string.update_close), actions::closeUpdateConsole)
         }
     }
 }
