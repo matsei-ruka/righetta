@@ -20,7 +20,7 @@ The name shown to people lives in `app/src/main/res/values/strings.xml` (`app_na
 - Each theme has its own home wallpaper, flower on the right, drawn behind the transparent status and navigation bars. Settings can turn the wallpaper off. The home screen has no bottom bar. Long-press an empty spot for Settings and Widgets: two lines of type over a dimmed home, closed with a tap outside or Back.
 - The home screen is three panels. The clock stays in the center. Swipe right for a grid of frequent apps, swipe left for a news feed. Alt+Left and Alt+Right, or `[` and `]`, move between them. Esc returns to the clock. Typing still searches from any panel. The feed mixes UAE, world, Italian, and business sources. Each source can be turned off under Settings, Feeds. A card shows a photo when the story has one, the source name, and how long ago it was published.
 - Gestures on the center panel are configurable: swipe down opens notifications, two fingers open quick settings, swipe up opens the app list, and a double tap locks the screen once the Righetta accessibility service is on. A vertical swipe there is only a gesture. Tap the time for the clock, tap the date for the calendar.
-- Instant search from the physical keyboard, including while widgets are on screen. Matching is case-insensitive and ignores punctuation (`wifi` finds Wi-Fi). A calendar row opens that event.
+- Instant search from the physical keyboard, including while widgets are on screen. Matching is case-insensitive and ignores punctuation (`wifi` finds Wi-Fi). When a typed character leaves exactly one app, that app opens and the query clears. Backspace, clearing the query, and returning to the launcher do not open it again. Settings, **Open single match automatically**, turns this off. A calendar row opens that event. The center panel never scrolls.
 - Full app list, with pin, unpin, hide, app info, and uninstall.
 - Settings for accent, type size, theme, wallpaper, home-app count, icons, usage access, update checks, and hidden apps. DataStore keeps them, including the widget order, across restarts.
 - App visibility uses the launcher-intent query, not `QUERY_ALL_PACKAGES`. Calendar access is the read-only `READ_CALENDAR` permission, requested from the calendar widget. Usage access is optional and granted in system settings.
@@ -32,7 +32,7 @@ Touch works too: tap a row to open it, hold a name to pin it, and hold an empty 
 
 | Key | What it does |
 | --- | --- |
-| Letters, numbers, space | Start or extend the search. A leading space on the home screen is ignored. Letters do this even when widgets are on screen. There is no search bar. |
+| Letters, numbers, space | Start or extend the search. A leading space on the home screen is ignored. Letters do this even when widgets are on screen. There is no search bar. Exactly one remaining app opens immediately. Backspace does not. |
 | Up from the first app | Move onto a calendar event when one is showing. Enter opens that event. |
 | Backspace | Delete a character. On an empty search, return home. In widget edit, remove the selected widget. |
 | Enter | Open the highlighted app or search result. In widget edit, cycle that widget's size. |

@@ -45,8 +45,8 @@ android {
         applicationId = "dev.ruka.keyline"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 19
-        versionName = "0.7.7"
+        versionCode = 20
+        versionName = "0.7.8"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -201,7 +201,7 @@ tasks.register("writeUpdateManifest") {
               "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v$versionName/righetta-$versionName.apk",
               "sha256": "$digest",
               "minSdk": $minSdk,
-              "releaseNotes": "Lock screen and app switcher now use the theme wallpaper.",
+              "releaseNotes": "A single matching app opens while you type.",
               "mandatory": false
             }
             """.trimIndent() + "\n",

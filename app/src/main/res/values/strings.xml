@@ -51,6 +51,7 @@
     <string name="settings_themes">Themes</string>
     <string name="settings_scrub_haptics">Scrub haptics</string>
     <string name="settings_launch_on_release">Launch on release</string>
+    <string name="settings_auto_open_single">Open single match automatically</string>
     <string name="settings_update_log">Last update log</string>
     <string name="update_console_title">Update</string>
     <string name="update_console_available">Update available: %1$s</string>

@@ -1,9 +1,9 @@
 {
-  "versionCode": 19,
-  "versionName": "0.7.7",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.7/righetta-0.7.7.apk",
-  "sha256": "5189dd8a4f4b8562727db525cfa2b6a42b4b59c04107c4bde4bf994b3f885d59",
+  "versionCode": 20,
+  "versionName": "0.7.8",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.8/righetta-0.7.8.apk",
+  "sha256": "092a40f3bcb988ad8b56497fd4361bba7be46edc0985709acff38894b6d9995d",
   "minSdk": 35,
-  "releaseNotes": "Lock screen and app switcher now use the theme wallpaper.",
+  "releaseNotes": "A single matching app opens while you type.",
   "mandatory": false
 }

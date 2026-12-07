@@ -27,6 +27,7 @@ import dev.ruka.keyline.domain.nav.SettingsRows
 import dev.ruka.keyline.domain.nav.goHome
 import dev.ruka.keyline.domain.search.FuzzyRanker
 import dev.ruka.keyline.domain.search.Ranker
+import dev.ruka.keyline.domain.search.SearchAutoOpen
 import dev.ruka.keyline.domain.widget.PlacedWidget
 import dev.ruka.keyline.domain.widget.WidgetChoice
 import dev.ruka.keyline.domain.widget.WidgetKind
@@ -85,6 +86,7 @@ class LauncherViewModel(
     private var pending: PendingWidget? = null
     private var startChecked = false
     private var installWhenPermitted = false
+    private var launchedQuery: String? = null
 
     init {
         viewModelScope.launch {
@@ -194,7 +196,14 @@ class LauncherViewModel(
         val current = _state.value
         val outcome = NavReducer.reduce(current.nav, command, current.navContext())
         when (val effect = outcome.effect) {
-            Effect.None -> _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+            Effect.None -> {
+                val next = recompute(current.copy(nav = outcome.state, notice = null))
+                val opened = command is KeyCommand.Type && openSingleMatch(current.nav.query, next)
+                if (!opened) {
+                    if (next.nav.query.isEmpty()) launchedQuery = null
+                    _state.value = next
+                }
+            }
             Effect.ShowActions -> showActions(current, outcome.state)
             is Effect.LaunchPin -> launchAndGoHome(current.homeApps.getOrNull(effect.index))
             is Effect.LaunchResult -> launchAndGoHome(current.results.getOrNull(effect.index))
@@ -232,6 +241,7 @@ class LauncherViewModel(
             Effect.ToggleIcons -> persist(current, outcome.state) { preferencesRepository.toggleIcons() }
             Effect.ToggleScrubHaptics -> persist(current, outcome.state) { preferencesRepository.toggleScrubHaptics() }
             Effect.ToggleLaunchOnRelease -> persist(current, outcome.state) { preferencesRepository.toggleLaunchOnRelease() }
+            Effect.ToggleAutoOpenSingle -> persist(current, outcome.state) { preferencesRepository.toggleSearchAutoOpenSingle() }
             Effect.ToggleWallpaper -> persist(current, outcome.state) { preferencesRepository.toggleWallpaper() }
             Effect.ToggleAutoUpdate -> {
                 val enabled = !current.preferences.autoUpdateCheck
@@ -376,6 +386,7 @@ class LauncherViewModel(
     }
 
     override fun showHome() {
+        launchedQuery = null
         _state.value = recompute(
             _state.value.copy(nav = _state.value.nav.goHome(), notice = null, actionKey = null, actionApp = null),
         )
@@ -917,6 +928,29 @@ class LauncherViewModel(
                 notice = null,
             ),
         )
+    }
+
+    /**
+     * A typed character that leaves one app opens it. The query is cleared by
+     * [launchAndGoHome], so coming back does not run the same query again.
+     * [launchedQuery] blocks a second open while that query is still current.
+     */
+    private fun openSingleMatch(before: String, next: LauncherUiState): Boolean {
+        val query = next.nav.query
+        val open = SearchAutoOpen.decide(
+            enabled = next.preferences.searchAutoOpenSingle,
+            edit = SearchAutoOpen.edit(before, query, fromTyping = true),
+            hits = List(next.results.size) { SearchAutoOpen.HitKind.App },
+            query = query,
+            alreadyLaunched = launchedQuery == query && query.isNotEmpty(),
+        )
+        if (!open) return false
+        val match = next.results.singleOrNull() ?: return false
+        launchedQuery = query
+        _state.value = next
+        launchAndGoHome(match)
+        if (_state.value.nav.query.isEmpty()) launchedQuery = null
+        return true
     }
 
     private fun launchAndGoHome(record: AppRecord?) {

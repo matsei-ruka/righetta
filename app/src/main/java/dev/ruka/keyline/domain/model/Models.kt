@@ -123,6 +123,7 @@ data class UserPreferences(
     val accentOverride: Long = 0L,
     val scrubHaptics: Boolean = true,
     val launchOnRelease: Boolean = true,
+    val searchAutoOpenSingle: Boolean = true,
 ) {
     fun deck(panel: HomePanel): List<PlacedWidget> = when (panel) {
         HomePanel.Home -> widgets

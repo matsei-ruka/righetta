@@ -44,8 +44,9 @@ object SettingsRows {
     const val THEMES = 14
     const val SCRUB_HAPTICS = 15
     const val LAUNCH_ON_RELEASE = 16
-    const val UPDATE_LOG = 17
-    const val COUNT = 18
+    const val AUTO_OPEN_SINGLE = 17
+    const val UPDATE_LOG = 18
+    const val COUNT = 19
 }
 
 object ActionRows {
@@ -111,6 +112,7 @@ sealed interface Effect {
     data object ToggleIcons : Effect
     data object ToggleScrubHaptics : Effect
     data object ToggleLaunchOnRelease : Effect
+    data object ToggleAutoOpenSingle : Effect
     data object ToggleWallpaper : Effect
     data object OpenUsageAccess : Effect
     data object ToggleAutoUpdate : Effect
@@ -285,6 +287,7 @@ object NavReducer {
                 SettingsRows.THEMES -> NavOutcome(state.copy(page = Page.Themes, themeCustomFocus = false), Effect.None)
                 SettingsRows.SCRUB_HAPTICS -> NavOutcome(state, Effect.ToggleScrubHaptics)
                 SettingsRows.LAUNCH_ON_RELEASE -> NavOutcome(state, Effect.ToggleLaunchOnRelease)
+                SettingsRows.AUTO_OPEN_SINGLE -> NavOutcome(state, Effect.ToggleAutoOpenSingle)
                 SettingsRows.UPDATE_LOG -> NavOutcome(state, Effect.ShowUpdateLog)
                 SettingsRows.HIDDEN -> NavOutcome(
                     state.copy(page = Page.Hidden, hiddenSelection = 0),
@@ -501,6 +504,7 @@ object NavReducer {
             SettingsRows.ICONS -> if (delta == 0) Effect.None else Effect.ToggleIcons
             SettingsRows.SCRUB_HAPTICS -> if (delta == 0) Effect.None else Effect.ToggleScrubHaptics
             SettingsRows.LAUNCH_ON_RELEASE -> if (delta == 0) Effect.None else Effect.ToggleLaunchOnRelease
+            SettingsRows.AUTO_OPEN_SINGLE -> if (delta == 0) Effect.None else Effect.ToggleAutoOpenSingle
             SettingsRows.AUTO_UPDATE -> if (delta == 0) Effect.None else Effect.ToggleAutoUpdate
             SettingsRows.INSTALL_PING -> if (delta == 0) Effect.None else Effect.ToggleInstallPing
             SettingsRows.GRID_COUNT -> Effect.CycleGridCount(delta)
