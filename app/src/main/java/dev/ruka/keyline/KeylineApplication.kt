@@ -9,12 +9,12 @@ import dev.ruka.keyline.data.icons.ThemedIconCache
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import dev.ruka.keyline.data.prefs.PreferencesRepository
+import dev.ruka.keyline.ui.home.WallpaperPush
 import dev.ruka.keyline.update.UpdateScheduler
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class KeylineApplication : Application() {
@@ -44,7 +44,11 @@ class KeylineApplication : Application() {
                 if (!WorkManager.isInitialized()) {
                     WorkManager.initialize(this@KeylineApplication, Configuration.Builder().build())
                 }
-                val prefs = PreferencesRepository(this@KeylineApplication).preferences.first()
+                val repository = PreferencesRepository(this@KeylineApplication)
+                val (prefs, migrated) = repository.migrateLockWallpaper()
+                if (prefs.systemWallpaper) {
+                    WallpaperPush.schedule(this@KeylineApplication, prefs, announce = migrated)
+                }
                 if (prefs.autoUpdateCheck) UpdateScheduler.ensure(this@KeylineApplication)
                 if (prefs.installPing) {
                     dev.ruka.keyline.telemetry.InstallPingScheduler.ensure(this@KeylineApplication)

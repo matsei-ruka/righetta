@@ -17,6 +17,8 @@ enum class UpdateConsoleMode { Check, Install, Review }
 enum class Notice {
     OpenFailed,
     SaveFailed,
+    WallpaperApplied,
+    WallpaperRefused,
 }
 
 data class LauncherUiState(
@@ -24,6 +26,7 @@ data class LauncherUiState(
     val loading: Boolean = true,
     val loadFailed: Boolean = false,
     val notice: Notice? = null,
+    val noticeDetail: String? = null,
     val preferences: UserPreferences = UserPreferences(),
     val pins: List<AppRecord> = emptyList(),
     val homeApps: List<AppRecord> = emptyList(),

@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
+/** True when 0.7.7 has not yet forced the lock-screen wallpaper on. */
+internal fun lockWallpaperNeedsMigration(migrated: Boolean?): Boolean = migrated != true
+
 internal val Context.keylineDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "keyline",
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
@@ -98,6 +101,24 @@ class PreferencesRepository internal constructor(
 
     suspend fun setAutoUpdateCheck(enabled: Boolean) {
         dataStore.edit { prefs -> prefs[Keys.AUTO_UPDATE] = enabled }
+    }
+
+    /**
+     * 0.7.4 and earlier saved theme_system_wallpaper as false. The 0.7.5 default
+     * only applies when the key is missing, so upgraded phones never pushed.
+     * The first 0.7.7 launch turns the lock-screen wallpaper on once.
+     */
+    suspend fun migrateLockWallpaper(): Pair<UserPreferences, Boolean> {
+        val already = !lockWallpaperNeedsMigration(dataStore.data.first()[Keys.LOCK_WALLPAPER_MIGRATED])
+        if (!already) {
+            dataStore.edit { prefs ->
+                if (prefs[Keys.LOCK_WALLPAPER_MIGRATED] != true) {
+                    prefs[Keys.SYSTEM_WALLPAPER] = true
+                    prefs[Keys.LOCK_WALLPAPER_MIGRATED] = true
+                }
+            }
+        }
+        return current() to !already
     }
 
     suspend fun setInstallPing(enabled: Boolean) {
@@ -390,6 +411,7 @@ class PreferencesRepository internal constructor(
         val THEME_BLUR = intPreferencesKey("theme_blur")
         val AUTO_WALLPAPER = booleanPreferencesKey("theme_auto_wallpaper")
         val SYSTEM_WALLPAPER = booleanPreferencesKey("theme_system_wallpaper")
+        val LOCK_WALLPAPER_MIGRATED = booleanPreferencesKey("lock_wallpaper_migrated_077")
         val ACCENT_OVERRIDE = longPreferencesKey("theme_accent_override")
         val GESTURE_EXPLAINED = booleanPreferencesKey("gesture_explained")
         val SCRUB_HAPTICS = booleanPreferencesKey("scrub_haptics")

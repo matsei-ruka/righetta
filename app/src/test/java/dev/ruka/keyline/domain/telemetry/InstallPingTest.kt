@@ -2,6 +2,7 @@ package dev.ruka.keyline.domain.telemetry
 
 import dev.ruka.keyline.domain.update.FlatJson
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,5 +89,30 @@ class InstallPingTest {
             InstallPingLogic.Decision.Send(InstallPingLogic.UPDATE, 17),
             InstallPingLogic.decide(enabled = true, tokenPresent = true, reportedVersionCode = 17, currentVersionCode = 18),
         )
+        assertEquals(
+            InstallPingLogic.Decision.Skip,
+            InstallPingLogic.decide(
+                enabled = true,
+                tokenPresent = true,
+                reportedVersionCode = null,
+                currentVersionCode = 18,
+                emulator = true,
+            ),
+        )
+    }
+
+    @Test
+    fun emulatorsAreRecognized() {
+        assertTrue(
+            InstallPingLogic.isEmulator(
+                fingerprint = "generic/sdk_gphone64_x86_64/userdebug",
+                model = "sdk_gphone64_x86_64",
+                hardware = "ranchu",
+            ),
+        )
+        assertTrue(InstallPingLogic.isEmulator("google/emulator/user", "Pixel", "qcom"))
+        assertTrue(InstallPingLogic.isEmulator("google/husky/user", "Pixel 8", "goldfish"))
+        assertTrue(InstallPingLogic.isEmulator("google/husky/user", "sdk_gphone64_x86_64", "qcom"))
+        assertFalse(InstallPingLogic.isEmulator("Unihertz/Titan2/user", "Titan 2", "mt6878"))
     }
 }

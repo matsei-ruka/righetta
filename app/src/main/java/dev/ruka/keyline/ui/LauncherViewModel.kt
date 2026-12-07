@@ -45,8 +45,6 @@ import dev.ruka.keyline.widget.WidgetViews
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,7 +85,6 @@ class LauncherViewModel(
     private var pending: PendingWidget? = null
     private var startChecked = false
     private var installWhenPermitted = false
-    private var wallpaperPush: Job? = null
 
     init {
         viewModelScope.launch {
@@ -113,6 +110,14 @@ class LauncherViewModel(
                 _state.value = _state.value.copy(updateStatus = status)
             }
         }
+        viewModelScope.launch {
+            dev.ruka.keyline.ui.home.WallpaperPush.results.collect { write ->
+                _state.value = _state.value.copy(
+                    notice = if (write.ok) Notice.WallpaperApplied else Notice.WallpaperRefused,
+                    noticeDetail = write.detail,
+                )
+            }
+        }
     }
 
     fun onAppStart() {
@@ -126,7 +131,6 @@ class LauncherViewModel(
             } catch (_: Throwable) {
                 null
             }
-            if (prefs?.systemWallpaper == true) scheduleLockWallpaper(prefs)
             try {
                 val coordinator = UpdateCoordinator(app)
                 coordinator.restore()
@@ -716,7 +720,7 @@ class LauncherViewModel(
             runCatching { preferencesRepository.saveTheme(next) }
         }
         if (!next.systemWallpaper) {
-            wallpaperPush?.cancel()
+            dev.ruka.keyline.ui.home.WallpaperPush.cancel()
         } else if (
             !current.preferences.systemWallpaper ||
             wallpaperSignature(current.preferences) != wallpaperSignature(next)
@@ -747,26 +751,7 @@ class LauncherViewModel(
     }
 
     private fun scheduleLockWallpaper(prefs: UserPreferences) {
-        if (!prefs.systemWallpaper) return
-        wallpaperPush?.cancel()
-        wallpaperPush = viewModelScope.launch {
-            delay(500)
-            withContext(Dispatchers.IO) {
-                try {
-                    dev.ruka.keyline.ui.home.LockWallpaper.apply(app, prefs)
-                    val size = dev.ruka.keyline.ui.home.LockWallpaper.displaySize(app)
-                    dev.ruka.keyline.update.UpdateLog.line(
-                        "wallpaper",
-                        "lock screen set ${size.first}x${size.second}",
-                    )
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (error: Throwable) {
-                    dev.ruka.keyline.update.UpdateLog.error("wallpaper", error)
-                    dev.ruka.keyline.update.UpdateLog.persist(app)
-                }
-            }
-        }
+        dev.ruka.keyline.ui.home.WallpaperPush.schedule(app, prefs, announce = true)
     }
 
     fun onWallpaperPicked(uri: android.net.Uri) {

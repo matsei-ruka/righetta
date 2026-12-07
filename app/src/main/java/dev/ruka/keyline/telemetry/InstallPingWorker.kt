@@ -31,6 +31,7 @@ internal object InstallPingScheduler {
 
     fun ensure(context: Context) {
         if (BuildConfig.TELEMETRY_TOKEN.isBlank()) return
+        if (InstallPingLogic.isEmulator(Build.FINGERPRINT, Build.MODEL, Build.HARDWARE)) return
         val request = OneTimeWorkRequestBuilder<InstallPingWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
@@ -58,6 +59,7 @@ class InstallPingWorker(
                     tokenPresent = token.isNotBlank(),
                     reportedVersionCode = prefs.telemetryReportedVersion,
                     currentVersionCode = BuildConfig.VERSION_CODE,
+                    emulator = InstallPingLogic.isEmulator(Build.FINGERPRINT, Build.MODEL, Build.HARDWARE),
                 )
             ) {
                 InstallPingLogic.Decision.Skip -> Result.success()

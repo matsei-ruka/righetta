@@ -44,12 +44,16 @@ object UpdateLog {
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
 
     fun clear() {
-        _lines.value = emptyList()
+        synchronized(this) {
+            _lines.value = _lines.value.filter { it.contains("  wallpaper  ") }
+        }
     }
 
     fun line(step: String, message: String) {
         val row = "${stamp()}  $step  $message"
-        _lines.value = (_lines.value + row).takeLast(400)
+        synchronized(this) {
+            _lines.value = (_lines.value + row).takeLast(400)
+        }
     }
 
     fun error(step: String, error: Throwable) {
@@ -60,8 +64,9 @@ object UpdateLog {
     fun text(): String = _lines.value.joinToString("\n")
 
     fun persist(context: android.content.Context) {
+        val body = synchronized(this) { text() }
         runCatching {
-            logFile(context).writeText(text())
+            logFile(context).writeText(body)
         }
     }
 

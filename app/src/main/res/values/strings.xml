@@ -145,6 +145,8 @@
 
     <string name="notice_open_failed">Couldn\'t open that app.</string>
     <string name="notice_save_failed">Couldn\'t save that change.</string>
+    <string name="notice_wallpaper_applied">Wallpaper applied to lock screen</string>
+    <string name="notice_wallpaper_refused">Android refused the lock screen wallpaper: %1$s</string>
     <string name="about_version">%1$s %2$s</string>
     <string name="about_author">A launcher by Matsei Ruka</string>
     <string name="about_icons">Themed icons include Lawnicons by the Lawnchair team, Apache License 2.0.</string>

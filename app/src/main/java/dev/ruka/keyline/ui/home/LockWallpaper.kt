@@ -21,20 +21,82 @@ import kotlin.math.max
  * Renders the home background, without the dim or scrim drawn over it, and
  * sets it as both the system and lock-screen wallpaper.
  */
+data class WallpaperWrite(val ok: Boolean, val detail: String)
+
 object LockWallpaper {
     private const val MAX_SIDE = 2048
 
-    fun apply(app: Application, prefs: UserPreferences) {
+    fun apply(app: Application, prefs: UserPreferences): WallpaperWrite {
+        val manager = WallpaperManager.getInstance(app)
+        val supported = runCatching { manager.isWallpaperSupported }.getOrDefault(false)
+        val allowed = runCatching { manager.isSetWallpaperAllowed }.getOrDefault(false)
+        dev.ruka.keyline.update.UpdateLog.line(
+            "wallpaper",
+            "supported=$supported allowed=$allowed",
+        )
+        val beforeSystem = wallpaperId(manager, WallpaperManager.FLAG_SYSTEM)
+        val beforeLock = wallpaperId(manager, WallpaperManager.FLAG_LOCK)
+        if (!supported || !allowed) {
+            val reason = if (!supported) "wallpaper not supported" else "set wallpaper not allowed"
+            dev.ruka.keyline.update.UpdateLog.line("wallpaper", "refused $reason")
+            dev.ruka.keyline.update.UpdateLog.persist(app)
+            return WallpaperWrite(false, reason)
+        }
         val bitmap = render(app, prefs)
         val lock = bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false)
-        try {
-            val manager = WallpaperManager.getInstance(app)
-            // One combined call leaves the lock record on the fallback image.
-            manager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
-            manager.setBitmap(lock, null, true, WallpaperManager.FLAG_LOCK)
+        return try {
+            val systemOk = setBitmap(manager, bitmap, WallpaperManager.FLAG_SYSTEM, beforeSystem)
+            val lockOk = setBitmap(manager, lock, WallpaperManager.FLAG_LOCK, beforeLock)
+            val afterSystem = wallpaperId(manager, WallpaperManager.FLAG_SYSTEM)
+            val afterLock = wallpaperId(manager, WallpaperManager.FLAG_LOCK)
+            val changed = afterSystem != beforeSystem || afterLock != beforeLock
+            dev.ruka.keyline.update.UpdateLog.line(
+                "wallpaper",
+                "system $beforeSystem -> $afterSystem lock $beforeLock -> $afterLock changed=$changed",
+            )
+            dev.ruka.keyline.update.UpdateLog.persist(app)
+            if (systemOk && lockOk) {
+                WallpaperWrite(true, "applied")
+            } else {
+                WallpaperWrite(false, "setBitmap did not finish")
+            }
+        } catch (error: Throwable) {
+            val reason = error.message?.take(180) ?: error.javaClass.simpleName
+            dev.ruka.keyline.update.UpdateLog.error("wallpaper", error)
+            dev.ruka.keyline.update.UpdateLog.persist(app)
+            WallpaperWrite(false, reason)
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
             if (!lock.isRecycled) lock.recycle()
+        }
+    }
+
+    private fun setBitmap(manager: WallpaperManager, bitmap: Bitmap, which: Int, before: Int): Boolean {
+        val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val future = exec.submit<Unit> {
+            manager.setBitmap(bitmap, null, true, which)
+        }
+        return try {
+            future.get(8, java.util.concurrent.TimeUnit.SECONDS)
+            true
+        } catch (_: java.util.concurrent.TimeoutException) {
+            // The image is often installed before the completion callback returns.
+            wallpaperId(manager, which) != before
+        } catch (error: java.util.concurrent.ExecutionException) {
+            throw error.cause ?: error
+        } finally {
+            exec.shutdown()
+        }
+    }
+
+    private fun wallpaperId(manager: WallpaperManager, which: Int): Int {
+        val exec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        return try {
+            exec.submit<Int> { manager.getWallpaperId(which) }.get(2, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (_: Throwable) {
+            -1
+        } finally {
+            exec.shutdownNow()
         }
     }
 

@@ -47,13 +47,25 @@ object InstallPingLogic {
      * One report per versionCode, and only when the owner left the toggle on
      * and this build was given a token. A missing stored version is a fresh install.
      */
+    fun isEmulator(fingerprint: String, model: String, hardware: String): Boolean {
+        val print = fingerprint.lowercase()
+        val device = model.lowercase()
+        val chip = hardware.lowercase()
+        return print.startsWith("generic") ||
+            print.contains("emulator") ||
+            device.startsWith("sdk_gphone") ||
+            chip == "goldfish" ||
+            chip == "ranchu"
+    }
+
     fun decide(
         enabled: Boolean,
         tokenPresent: Boolean,
         reportedVersionCode: Int?,
         currentVersionCode: Int,
+        emulator: Boolean = false,
     ): Decision {
-        if (!enabled || !tokenPresent) return Decision.Skip
+        if (emulator || !enabled || !tokenPresent) return Decision.Skip
         if (reportedVersionCode == null) return Decision.Send(INSTALL, null)
         if (reportedVersionCode == currentVersionCode) return Decision.Skip
         return Decision.Send(UPDATE, reportedVersionCode)

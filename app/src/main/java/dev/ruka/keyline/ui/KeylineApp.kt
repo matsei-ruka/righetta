@@ -152,6 +152,24 @@ fun KeylineApp(
                     Footer(state, actions)
                 }
             }
+            if (state.notice == Notice.WallpaperApplied || state.notice == Notice.WallpaperRefused) {
+                BasicText(
+                    text = when (state.notice) {
+                        Notice.WallpaperApplied -> stringResource(R.string.notice_wallpaper_applied)
+                        Notice.WallpaperRefused -> stringResource(
+                            R.string.notice_wallpaper_refused,
+                            state.noticeDetail.orEmpty(),
+                        )
+                        else -> ""
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
+                        .background(colors.background, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    style = keylineText(colors.accent, 15.sp),
+                )
+            }
             state.pinFlashPinned?.let { pinned ->
                 BasicText(
                     text = stringResource(if (pinned) R.string.note_pinned else R.string.note_unpinned),
@@ -237,6 +255,8 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
     val message = when (state.notice) {
         Notice.OpenFailed -> stringResource(R.string.notice_open_failed)
         Notice.SaveFailed -> stringResource(R.string.notice_save_failed)
+        Notice.WallpaperApplied -> stringResource(R.string.notice_wallpaper_applied)
+        Notice.WallpaperRefused -> stringResource(R.string.notice_wallpaper_refused, state.noticeDetail.orEmpty())
         null -> hint?.let { stringResource(it) }.orEmpty()
     }
     val messageColor = if (state.notice != null) colors.accent else colors.tertiary
