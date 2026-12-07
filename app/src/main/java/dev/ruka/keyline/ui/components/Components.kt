@@ -50,6 +50,10 @@ import androidx.compose.ui.unit.sp
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
 import kotlinx.coroutines.delay
 
+/** Apps title and the query share this so the first typed character does not move the list. */
+internal val queryHeaderSize = 28.sp
+internal val queryHeaderLine = 36.sp
+
 @Composable
 fun AppRow(
     label: String,
@@ -254,6 +258,7 @@ fun TextAction(label: String, onClick: () -> Unit) {
 fun QueryLine(query: String) {
     val colors = LocalKeylineColors.current
     val context = LocalContext.current
+    val density = LocalDensity.current
     val reduceMotion = remember {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -272,26 +277,40 @@ fun QueryLine(query: String) {
             visible = !visible
         }
     }
+    // The block glyph and a space fall back to different fonts, so swapping them
+    // changed the line height and shifted the results. The caret stays in the
+    // layout and only its alpha blinks. The row height is the text line height,
+    // whether or not the query is empty.
+    val line = queryHeaderLine
     Row(
-        modifier = Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-            contentDescription = query
-        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(with(density) { line.toDp() })
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = query
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(
             text = query,
+            modifier = Modifier.weight(1f, fill = false),
             style = TextStyle(
                 color = colors.accent,
-                fontSize = 28.sp,
+                fontSize = queryHeaderSize,
+                lineHeight = line,
                 fontWeight = FontWeight.Medium,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        BasicText(
-            text = if (visible) "▍" else " ",
-            style = TextStyle(color = colors.accent, fontSize = 28.sp),
+        Box(
+            Modifier
+                .padding(start = 2.dp)
+                .width(with(density) { (queryHeaderSize * 0.34f).toDp() })
+                .height(with(density) { (queryHeaderSize * 0.72f).toDp() })
+                .graphicsLayer { alpha = if (visible) 1f else 0f }
+                .background(colors.accent),
         )
     }
 }

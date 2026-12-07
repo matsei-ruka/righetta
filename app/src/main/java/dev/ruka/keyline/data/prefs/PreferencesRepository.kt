@@ -320,7 +320,7 @@ class PreferencesRepository internal constructor(
         themeDim = this[Keys.THEME_DIM] ?: -1,
         themeBlur = this[Keys.THEME_BLUR] ?: -1,
         autoWallpaper = this[Keys.AUTO_WALLPAPER] ?: false,
-        systemWallpaper = this[Keys.SYSTEM_WALLPAPER] ?: false,
+        systemWallpaper = this[Keys.SYSTEM_WALLPAPER] ?: true,
         accentOverride = this[Keys.ACCENT_OVERRIDE] ?: 0L,
         scrubHaptics = this[Keys.SCRUB_HAPTICS] ?: true,
         launchOnRelease = this[Keys.LAUNCH_ON_RELEASE] ?: true,

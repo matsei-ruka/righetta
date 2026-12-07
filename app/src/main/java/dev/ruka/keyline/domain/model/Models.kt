@@ -116,7 +116,7 @@ data class UserPreferences(
     val themeDim: Int = -1,
     val themeBlur: Int = -1,
     val autoWallpaper: Boolean = false,
-    val systemWallpaper: Boolean = false,
+    val systemWallpaper: Boolean = true,
     val accentOverride: Long = 0L,
     val scrubHaptics: Boolean = true,
     val launchOnRelease: Boolean = true,

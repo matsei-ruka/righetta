@@ -45,6 +45,8 @@ import dev.ruka.keyline.widget.WidgetViews
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +87,7 @@ class LauncherViewModel(
     private var pending: PendingWidget? = null
     private var startChecked = false
     private var installWhenPermitted = false
+    private var wallpaperPush: Job? = null
 
     init {
         viewModelScope.launch {
@@ -116,10 +119,20 @@ class LauncherViewModel(
         if (startChecked) return
         startChecked = true
         viewModelScope.launch(Dispatchers.IO) {
+            val prefs = try {
+                preferencesRepository.current()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                null
+            }
+            if (prefs?.systemWallpaper == true) scheduleLockWallpaper(prefs)
             try {
                 val coordinator = UpdateCoordinator(app)
                 coordinator.restore()
-                if (preferencesRepository.current().autoUpdateCheck) coordinator.check(manual = false)
+                if (prefs?.autoUpdateCheck == true) coordinator.check(manual = false)
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Throwable) {
                 UpdateBus.status(UpdateStatus.Idle)
             }
@@ -264,7 +277,7 @@ class LauncherViewModel(
                 viewModelScope.launch {
                     try {
                         preferencesRepository.saveTheme(cleared)
-                        if (cleared.systemWallpaper) pushSystemWallpaper(cleared)
+                        scheduleLockWallpaper(cleared)
                     } catch (cancel: CancellationException) {
                         throw cancel
                     } catch (_: Throwable) {
@@ -279,9 +292,7 @@ class LauncherViewModel(
             }
             Effect.PushSystemWallpaper -> {
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null))
-                viewModelScope.launch {
-                    runCatching { pushSystemWallpaper(current.preferences) }
-                }
+                scheduleLockWallpaper(current.preferences)
             }
             is Effect.SetCatalogFeed -> {
                 val source = dev.ruka.keyline.domain.news.FeedCatalog.sources.getOrNull(effect.index)
@@ -618,7 +629,7 @@ class LauncherViewModel(
             viewModelScope.launch {
                 runCatching {
                     preferencesRepository.saveTheme(cleared)
-                    if (cleared.systemWallpaper) pushSystemWallpaper(cleared)
+                    scheduleLockWallpaper(cleared)
                 }
             }
         }
@@ -633,6 +644,7 @@ class LauncherViewModel(
         )
         _state.value = _state.value.copy(preferences = next)
         viewModelScope.launch { runCatching { preferencesRepository.saveTheme(next) } }
+        scheduleLockWallpaper(next)
     }
 
     override fun onThemeAdjust(row: Int, delta: Int) {
@@ -682,11 +694,7 @@ class LauncherViewModel(
             7 -> next.copy(themeDim = ((if (current.preferences.themeDim >= 0) current.preferences.themeDim else (look.dim * 100).toInt()) + delta * 5).coerceIn(0, 80))
             8 -> next.copy(themeBlur = ((if (current.preferences.themeBlur >= 0) current.preferences.themeBlur else look.blur.toInt()) + delta * 4).coerceIn(0, 24))
             9 -> next.copy(autoWallpaper = !look.autoWallpaper)
-            10 -> {
-                val enabled = !look.systemWallpaper
-                if (enabled) viewModelScope.launch { runCatching { pushSystemWallpaper(next.copy(systemWallpaper = true)) } }
-                next.copy(systemWallpaper = enabled)
-            }
+            10 -> next.copy(systemWallpaper = !look.systemWallpaper)
             else -> {
                 val accents = dev.ruka.keyline.domain.model.Accent.entries
                 val accentNow = accents.firstOrNull { it.argb == current.preferences.accentOverride } ?: accents.first()
@@ -698,6 +706,14 @@ class LauncherViewModel(
         viewModelScope.launch {
             runCatching { preferencesRepository.saveTheme(next) }
         }
+        if (!next.systemWallpaper) {
+            wallpaperPush?.cancel()
+        } else if (
+            !current.preferences.systemWallpaper ||
+            wallpaperSignature(current.preferences) != wallpaperSignature(next)
+        ) {
+            scheduleLockWallpaper(next)
+        }
     }
 
     private fun Int.floorMod(size: Int): Int = if (size <= 0) 0 else ((this % size) + size) % size
@@ -708,26 +724,40 @@ class LauncherViewModel(
         return fonts[(index + delta).floorMod(fonts.size)].name
     }
 
-    private fun pushSystemWallpaper(prefs: UserPreferences) {
-        val look = dev.ruka.keyline.domain.theme.ThemePresets.resolve(prefs.copy(systemWallpaper = true))
-        val bitmap = when (look.bgKind) {
-            dev.ruka.keyline.domain.theme.BgKind.Gallery -> {
-                val file = java.io.File(app.filesDir, "wallpapers/custom.jpg")
-                if (!file.exists()) null else android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+    private fun wallpaperSignature(prefs: UserPreferences): String {
+        val look = dev.ruka.keyline.domain.theme.ThemePresets.resolve(prefs)
+        val night = (app.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val art = if (look.autoWallpaper && look.bgKind == dev.ruka.keyline.domain.theme.BgKind.BuiltIn) {
+            if (night) "classic-dark" else "classic-light"
+        } else {
+            look.wallpaperId
+        }
+        return "${look.bgKind}|$art|${look.bgColor}|${look.bgColor2}"
+    }
+
+    private fun scheduleLockWallpaper(prefs: UserPreferences) {
+        if (!prefs.systemWallpaper) return
+        wallpaperPush?.cancel()
+        wallpaperPush = viewModelScope.launch {
+            delay(500)
+            withContext(Dispatchers.IO) {
+                try {
+                    dev.ruka.keyline.ui.home.LockWallpaper.apply(app, prefs)
+                    val size = dev.ruka.keyline.ui.home.LockWallpaper.displaySize(app)
+                    dev.ruka.keyline.update.UpdateLog.line(
+                        "wallpaper",
+                        "lock screen set ${size.first}x${size.second}",
+                    )
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Throwable) {
+                    dev.ruka.keyline.update.UpdateLog.error("wallpaper", error)
+                    dev.ruka.keyline.update.UpdateLog.persist(app)
+                }
             }
-            dev.ruka.keyline.domain.theme.BgKind.Solid, dev.ruka.keyline.domain.theme.BgKind.Gradient -> {
-                val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(look.bgColor.toInt())
-                bmp
-            }
-            else -> {
-                val res = dev.ruka.keyline.ui.home.wallpaperRes(look.wallpaperId)
-                android.graphics.BitmapFactory.decodeResource(app.resources, res)
-            }
-        } ?: return
-        val manager = android.app.WallpaperManager.getInstance(app)
-        val which = android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK
-        manager.setBitmap(bitmap, null, true, which)
+        }
     }
 
     fun onWallpaperPicked(uri: android.net.Uri) {
@@ -745,7 +775,7 @@ class LauncherViewModel(
                 )
                 preferencesRepository.saveTheme(next)
                 _state.value = _state.value.copy(preferences = next)
-                if (next.systemWallpaper) pushSystemWallpaper(next)
+                scheduleLockWallpaper(next)
             }
         }
     }

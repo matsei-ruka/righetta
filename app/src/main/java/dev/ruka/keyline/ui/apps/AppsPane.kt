@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -31,6 +32,8 @@ import dev.ruka.keyline.ui.LauncherActions
 import dev.ruka.keyline.ui.LauncherUiState
 import dev.ruka.keyline.ui.components.AppRow
 import dev.ruka.keyline.ui.components.QueryLine
+import dev.ruka.keyline.ui.components.queryHeaderLine
+import dev.ruka.keyline.ui.components.queryHeaderSize
 import dev.ruka.keyline.ui.components.TextAction
 import dev.ruka.keyline.ui.components.rememberAppIcon
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
@@ -41,18 +44,28 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
     val query = state.nav.query
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Spacer(Modifier.height(8.dp))
-        if (query.isEmpty()) {
-            BasicText(
-                text = stringResource(R.string.apps_title),
-                modifier = Modifier.semantics { heading() },
-                style = TextStyle(
-                    color = colors.foreground,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
-        } else {
-            QueryLine(query)
+        // Same slot for "Apps" and the query, so a theme font's own line height
+        // cannot shift the matches line when the first character arrives.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(with(LocalDensity.current) { queryHeaderLine.toDp() }),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                BasicText(
+                    text = stringResource(R.string.apps_title),
+                    modifier = Modifier.semantics { heading() },
+                    style = TextStyle(
+                        color = colors.foreground,
+                        fontSize = queryHeaderSize,
+                        lineHeight = queryHeaderLine,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                )
+            } else {
+                QueryLine(query)
+            }
         }
         Spacer(Modifier.height(4.dp))
         BasicText(

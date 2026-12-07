@@ -201,7 +201,7 @@ fun ThemeCustomizePane(state: LauncherUiState, actions: LauncherActions) {
         "Dim" to "${(look.dim * 100).toInt()}",
         "Blur" to "${look.blur.toInt()}",
         "Auto wallpaper" to if (look.autoWallpaper) "On" else "Off",
-        "System wallpaper" to if (look.systemWallpaper) "On" else "Off",
+        "Apply to lock screen" to if (look.systemWallpaper) "On" else "Off",
         "Accent" to if (state.preferences.accentOverride == 0L) "Preset" else "Custom",
     )
     val listState = rememberLazyListState()
