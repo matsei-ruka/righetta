@@ -150,6 +150,12 @@ class PreferencesRepository internal constructor(
         }
     }
 
+    suspend fun toggleSearchShowSettings() {
+        dataStore.edit { prefs ->
+            prefs[Keys.SEARCH_SHOW_SETTINGS] = !(prefs[Keys.SEARCH_SHOW_SETTINGS] ?: true)
+        }
+    }
+
     suspend fun toggleLaunchOnRelease() {
         dataStore.edit { prefs ->
             prefs[Keys.LAUNCH_ON_RELEASE] = !(prefs[Keys.LAUNCH_ON_RELEASE] ?: true)
@@ -372,6 +378,7 @@ class PreferencesRepository internal constructor(
         scrubHaptics = this[Keys.SCRUB_HAPTICS] ?: true,
         launchOnRelease = this[Keys.LAUNCH_ON_RELEASE] ?: true,
         searchAutoOpenSingle = this[Keys.SEARCH_AUTO_OPEN_SINGLE] ?: true,
+        searchShowSettings = this[Keys.SEARCH_SHOW_SETTINGS] ?: true,
     )
 
     private fun lines(raw: String?): List<String> =
@@ -424,5 +431,6 @@ class PreferencesRepository internal constructor(
         val SCRUB_HAPTICS = booleanPreferencesKey("scrub_haptics")
         val LAUNCH_ON_RELEASE = booleanPreferencesKey("launch_on_release")
         val SEARCH_AUTO_OPEN_SINGLE = booleanPreferencesKey("search_auto_open_single")
+        val SEARCH_SHOW_SETTINGS = booleanPreferencesKey("search_show_settings")
     }
 }

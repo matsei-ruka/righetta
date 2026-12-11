@@ -12,12 +12,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -73,42 +81,68 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
             style = TextStyle(color = colors.tertiary, fontSize = 13.sp),
         )
         Spacer(Modifier.height(8.dp))
+        val settings = if (query.isEmpty()) emptyList() else state.settingResults
+        val total = state.results.size + settings.size
+        val kind = stringResource(R.string.settings_hit_kind)
+        val gear = rememberSettingsGear(colors.foreground)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                state.loading && state.results.isEmpty() -> Unit
-                state.loadFailed && state.results.isEmpty() -> {
+                state.loading && total == 0 -> Unit
+                state.loadFailed && total == 0 -> {
                     TextAction(stringResource(R.string.try_again), actions::refresh)
                 }
-                state.results.isEmpty() -> Unit
+                total == 0 -> Unit
                 else -> {
                     val listState = rememberLazyListState()
                     val selected = state.nav.listSelection
-                    LaunchedEffect(selected, state.results.size) {
-                        val last = state.results.lastIndex
-                        if (last >= 0) listState.scrollToItem(selected.coerceIn(0, last))
+                    LaunchedEffect(selected, total) {
+                        if (total > 0) listState.scrollToItem(selected.coerceIn(0, total - 1))
                     }
                     val pinnedKeys = state.preferences.pinnedOrder.toSet()
                     SelectionHaptic(selected, state.preferences.scrubHaptics)
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                            itemsIndexed(state.results, key = { _, app -> app.key }) { index, app ->
-                                AppRow(
-                                    label = app.label,
-                                    subtitle = app.subtitle,
-                                    selected = index == selected,
-                                    pinned = app.key in pinnedKeys,
-                                    packageName = app.packageName,
-                                    activityName = app.activityName,
-                                    onClick = { actions.onResultClick(index) },
-                                    onLongClick = { actions.onResultLongClick(index) },
-                                )
+                            items(total, key = { index ->
+                                if (index < state.results.size) {
+                                    state.results[index].key
+                                } else {
+                                    "setting:" + settings[index - state.results.size].id
+                                }
+                            }) { index ->
+                                if (index < state.results.size) {
+                                    val app = state.results[index]
+                                    AppRow(
+                                        label = app.label,
+                                        subtitle = app.subtitle,
+                                        selected = index == selected,
+                                        pinned = app.key in pinnedKeys,
+                                        packageName = app.packageName,
+                                        activityName = app.activityName,
+                                        onClick = { actions.onResultClick(index) },
+                                        onLongClick = { actions.onResultLongClick(index) },
+                                    )
+                                } else {
+                                    val hit = settings[index - state.results.size]
+                                    AppRow(
+                                        label = hit.title,
+                                        subtitle = kind,
+                                        selected = index == selected,
+                                        icon = gear,
+                                        onClick = { actions.onResultClick(index) },
+                                    )
+                                }
                             }
                         }
                         EdgeScrub(
-                            count = state.results.size,
+                            count = total,
                             launchOnRelease = state.preferences.launchOnRelease,
                             letter = { index ->
-                                state.results.getOrNull(index)?.label?.take(1)?.uppercase().orEmpty()
+                                val label = if (index < state.results.size) {
+                                    state.results[index].label
+                                } else {
+                                    settings[index - state.results.size].title
+                                }
+                                label.take(1).uppercase()
                             },
                             onSelect = actions::onResultSelect,
                             onLaunch = actions::onResultClick,
@@ -126,12 +160,40 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
 
 @Composable
 private fun caption(state: LauncherUiState): String {
-    val count = state.results.size
+    val settings = if (state.nav.query.isEmpty()) 0 else state.settingResults.size
+    val count = state.results.size + settings
     return when {
         state.loading && count == 0 -> stringResource(R.string.loading_apps)
         state.loadFailed && count == 0 -> stringResource(R.string.apps_failed)
         state.nav.query.isNotEmpty() && count == 0 -> stringResource(R.string.no_matches)
         state.nav.query.isEmpty() -> pluralStringResource(R.plurals.app_count, count, count)
         else -> pluralStringResource(R.plurals.match_count, count, count)
+    }
+}
+
+@Composable
+private fun rememberSettingsGear(color: Color): ImageBitmap {
+    val argb = color.value.toLong()
+    return remember(argb) {
+        val size = 64
+        val bitmap = ImageBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        val paint = Paint().apply {
+            this.color = color
+            isAntiAlias = true
+            style = PaintingStyle.Stroke
+            strokeWidth = 5f
+            strokeCap = StrokeCap.Round
+        }
+        val center = size / 2f
+        canvas.drawCircle(Offset(center, center), 12f, paint)
+        for (step in 0 until 8) {
+            canvas.save()
+            canvas.translate(center, center)
+            canvas.rotate(step * 45f)
+            canvas.drawLine(Offset(0f, -16f), Offset(0f, -26f), paint)
+            canvas.restore()
+        }
+        bitmap
     }
 }

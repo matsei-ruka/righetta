@@ -6,6 +6,7 @@ import dev.ruka.keyline.domain.nav.HomePanel
 import dev.ruka.keyline.domain.news.Article
 import dev.ruka.keyline.domain.input.KeyCommand
 import dev.ruka.keyline.domain.model.AppRecord
+import dev.ruka.keyline.domain.search.SettingsIndex
 import dev.ruka.keyline.domain.model.UserPreferences
 import dev.ruka.keyline.domain.nav.NavState
 import dev.ruka.keyline.domain.update.UpdateManifest
@@ -31,6 +32,7 @@ data class LauncherUiState(
     val pins: List<AppRecord> = emptyList(),
     val homeApps: List<AppRecord> = emptyList(),
     val results: List<AppRecord> = emptyList(),
+    val settingResults: List<SettingsIndex.Match> = emptyList(),
     val hidden: List<AppRecord> = emptyList(),
     val upcoming: List<CalendarEvent> = emptyList(),
     val calendarGranted: Boolean = false,

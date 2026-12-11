@@ -45,8 +45,9 @@ object SettingsRows {
     const val SCRUB_HAPTICS = 15
     const val LAUNCH_ON_RELEASE = 16
     const val AUTO_OPEN_SINGLE = 17
-    const val UPDATE_LOG = 18
-    const val COUNT = 19
+    const val SHOW_SETTINGS = 18
+    const val UPDATE_LOG = 19
+    const val COUNT = 20
 }
 
 object ActionRows {
@@ -84,6 +85,7 @@ data class NavState(
 data class NavContext(
     val pinCount: Int,
     val resultCount: Int,
+    val appResultCount: Int = -1,
     val hiddenCount: Int,
     val settingsRowCount: Int = SettingsRows.COUNT,
     val widgetCount: Int = 0,
@@ -113,6 +115,7 @@ sealed interface Effect {
     data object ToggleScrubHaptics : Effect
     data object ToggleLaunchOnRelease : Effect
     data object ToggleAutoOpenSingle : Effect
+    data object ToggleShowSettings : Effect
     data object ToggleWallpaper : Effect
     data object OpenUsageAccess : Effect
     data object ToggleAutoUpdate : Effect
@@ -257,7 +260,11 @@ object NavReducer {
                 Effect.None,
             )
             KeyCommand.Left -> NavOutcome(state, Effect.None)
-            KeyCommand.Right -> openActions(state, Page.Apps, context.resultCount)
+            KeyCommand.Right -> {
+                val apps = context.appHits()
+                if (apps <= 0 || state.listSelection >= apps) NavOutcome(state, Effect.None)
+                else openActions(state, Page.Apps, apps)
+            }
             KeyCommand.OpenList -> NavOutcome(state.goHome(), Effect.None)
             KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
             KeyCommand.Back -> NavOutcome(state.goHome(), Effect.None)
@@ -288,6 +295,7 @@ object NavReducer {
                 SettingsRows.SCRUB_HAPTICS -> NavOutcome(state, Effect.ToggleScrubHaptics)
                 SettingsRows.LAUNCH_ON_RELEASE -> NavOutcome(state, Effect.ToggleLaunchOnRelease)
                 SettingsRows.AUTO_OPEN_SINGLE -> NavOutcome(state, Effect.ToggleAutoOpenSingle)
+                SettingsRows.SHOW_SETTINGS -> NavOutcome(state, Effect.ToggleShowSettings)
                 SettingsRows.UPDATE_LOG -> NavOutcome(state, Effect.ShowUpdateLog)
                 SettingsRows.HIDDEN -> NavOutcome(
                     state.copy(page = Page.Hidden, hiddenSelection = 0),
@@ -505,6 +513,7 @@ object NavReducer {
             SettingsRows.SCRUB_HAPTICS -> if (delta == 0) Effect.None else Effect.ToggleScrubHaptics
             SettingsRows.LAUNCH_ON_RELEASE -> if (delta == 0) Effect.None else Effect.ToggleLaunchOnRelease
             SettingsRows.AUTO_OPEN_SINGLE -> if (delta == 0) Effect.None else Effect.ToggleAutoOpenSingle
+            SettingsRows.SHOW_SETTINGS -> if (delta == 0) Effect.None else Effect.ToggleShowSettings
             SettingsRows.AUTO_UPDATE -> if (delta == 0) Effect.None else Effect.ToggleAutoUpdate
             SettingsRows.INSTALL_PING -> if (delta == 0) Effect.None else Effect.ToggleInstallPing
             SettingsRows.GRID_COUNT -> Effect.CycleGridCount(delta)
@@ -518,6 +527,9 @@ object NavReducer {
         return next <= MAX_QUERY_LENGTH
     }
 }
+
+private fun NavContext.appHits(): Int =
+    if (appResultCount < 0) resultCount else appResultCount.coerceIn(0, resultCount)
 
 internal fun NavState.goHome(): NavState = copy(
     page = Page.Home,

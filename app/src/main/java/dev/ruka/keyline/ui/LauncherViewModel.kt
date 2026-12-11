@@ -2,6 +2,7 @@ package dev.ruka.keyline.ui
 
 import android.app.Application
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,6 +12,8 @@ import dev.ruka.keyline.data.apps.AppsSnapshot
 import dev.ruka.keyline.data.apps.InstalledAppsRepository
 import dev.ruka.keyline.data.calendar.CalendarRepository
 import dev.ruka.keyline.data.prefs.PreferencesRepository
+import dev.ruka.keyline.data.settings.SettingsAvailability
+import dev.ruka.keyline.data.settings.settingsTitleRes
 import dev.ruka.keyline.data.usage.UsageRepository
 import dev.ruka.keyline.domain.home.FrequentApps
 import dev.ruka.keyline.domain.input.KeyCommand
@@ -28,6 +31,7 @@ import dev.ruka.keyline.domain.nav.goHome
 import dev.ruka.keyline.domain.search.FuzzyRanker
 import dev.ruka.keyline.domain.search.Ranker
 import dev.ruka.keyline.domain.search.SearchAutoOpen
+import dev.ruka.keyline.domain.search.SettingsIndex
 import dev.ruka.keyline.domain.widget.PlacedWidget
 import dev.ruka.keyline.domain.widget.WidgetChoice
 import dev.ruka.keyline.domain.widget.WidgetKind
@@ -87,6 +91,9 @@ class LauncherViewModel(
     private var startChecked = false
     private var installWhenPermitted = false
     private var launchedQuery: String? = null
+    private var settingsResolved: Map<String, String> = emptyMap()
+    private var settingsLocale: String? = null
+    private var settingsPrepared: SettingsIndex.Prepared? = null
 
     init {
         viewModelScope.launch {
@@ -111,6 +118,13 @@ class LauncherViewModel(
             UpdateBus.status.collect { status ->
                 _state.value = _state.value.copy(updateStatus = status)
             }
+        }
+        viewModelScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                SettingsAvailability.resolve(app.packageManager)
+            }
+            settingsResolved = resolved
+            _state.value = recompute(_state.value)
         }
         viewModelScope.launch {
             dev.ruka.keyline.ui.home.WallpaperPush.results.collect { write ->
@@ -206,7 +220,7 @@ class LauncherViewModel(
             }
             Effect.ShowActions -> showActions(current, outcome.state)
             is Effect.LaunchPin -> launchAndGoHome(current.homeApps.getOrNull(effect.index))
-            is Effect.LaunchResult -> launchAndGoHome(current.results.getOrNull(effect.index))
+            is Effect.LaunchResult -> openSearchRow(effect.index)
             is Effect.OpenEvent -> {
                 val event = visibleEvents(current).getOrNull(effect.index)
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null))
@@ -242,6 +256,7 @@ class LauncherViewModel(
             Effect.ToggleScrubHaptics -> persist(current, outcome.state) { preferencesRepository.toggleScrubHaptics() }
             Effect.ToggleLaunchOnRelease -> persist(current, outcome.state) { preferencesRepository.toggleLaunchOnRelease() }
             Effect.ToggleAutoOpenSingle -> persist(current, outcome.state) { preferencesRepository.toggleSearchAutoOpenSingle() }
+            Effect.ToggleShowSettings -> persist(current, outcome.state) { preferencesRepository.toggleSearchShowSettings() }
             Effect.ToggleWallpaper -> persist(current, outcome.state) { preferencesRepository.toggleWallpaper() }
             Effect.ToggleAutoUpdate -> {
                 val enabled = !current.preferences.autoUpdateCheck
@@ -423,11 +438,11 @@ class LauncherViewModel(
     }
 
     override fun onResultClick(index: Int) {
-        launchAndGoHome(_state.value.results.getOrNull(index))
+        openSearchRow(index)
     }
 
     override fun onResultSelect(index: Int) {
-        val count = _state.value.results.size
+        val count = searchRowCount(_state.value)
         if (count <= 0) return
         _state.value = _state.value.copy(
             nav = _state.value.nav.copy(listSelection = index.coerceIn(0, count - 1)),
@@ -439,7 +454,8 @@ class LauncherViewModel(
     }
 
     override fun onResultLongClick(index: Int) {
-        togglePin(_state.value.results.getOrNull(index)?.key)
+        val app = _state.value.results.getOrNull(index) ?: return
+        togglePin(app.key)
     }
 
     override fun onEventClick(index: Int) {
@@ -940,7 +956,8 @@ class LauncherViewModel(
         val open = SearchAutoOpen.decide(
             enabled = next.preferences.searchAutoOpenSingle,
             edit = SearchAutoOpen.edit(before, query, fromTyping = true),
-            hits = List(next.results.size) { SearchAutoOpen.HitKind.App },
+            hits = List(next.results.size) { SearchAutoOpen.HitKind.App } +
+                List(next.settingResults.size) { SearchAutoOpen.HitKind.Other },
             query = query,
             alreadyLaunched = launchedQuery == query && query.isNotEmpty(),
         )
@@ -951,6 +968,46 @@ class LauncherViewModel(
         launchAndGoHome(match)
         if (_state.value.nav.query.isEmpty()) launchedQuery = null
         return true
+    }
+
+    private fun openSearchRow(index: Int) {
+        val state = _state.value
+        val app = state.results.getOrNull(index)
+        if (app != null) {
+            launchAndGoHome(app)
+            return
+        }
+        openSetting(state.settingResults.getOrNull(index - state.results.size))
+    }
+
+    private fun openSetting(match: SettingsIndex.Match?) {
+        if (match == null) return
+        if (match.id == SettingsIndex.RIGHETTA_ID) {
+            launchedQuery = null
+            _state.value = recompute(
+                _state.value.copy(
+                    nav = _state.value.nav.copy(page = Page.Settings, settingsRow = 0, query = ""),
+                    notice = null,
+                ),
+            )
+            return
+        }
+        val action = settingsResolved[match.id]
+        if (action.isNullOrEmpty()) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+            return
+        }
+        try {
+            app.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            launchedQuery = null
+            _state.value = recompute(
+                _state.value.copy(nav = _state.value.nav.goHome(), notice = null),
+            )
+        } catch (error: ActivityNotFoundException) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        } catch (error: SecurityException) {
+            _state.value = _state.value.copy(notice = Notice.OpenFailed)
+        }
     }
 
     private fun launchAndGoHome(record: AppRecord?) {
@@ -1043,6 +1100,17 @@ class LauncherViewModel(
         val ranked = ranker.rank(state.nav.query, visibleApps.map { it.toSearchItem() })
         val byKey = visibleApps.associateBy { it.key }
         val results = ranked.mapNotNull { byKey[it.id] }
+        val settingResults = if (state.nav.query.isBlank() || !state.preferences.searchShowSettings) {
+            emptyList()
+        } else {
+            SettingsIndex.match(
+                query = state.nav.query,
+                prepared = preparedSettings(),
+                available = settingsResolved.keys,
+                enabled = true,
+            )
+        }
+        val rowCount = results.size + settingResults.size
         val homeKeys = FrequentApps.rank(
             pins = state.preferences.pinnedOrder,
             candidates = visibleApps.map { it.key }.toSet(),
@@ -1055,7 +1123,7 @@ class LauncherViewModel(
         val pickerResults = filterProviders(state.nav.pickerQuery, state.providers)
         val nav = state.nav.copy(
             pinSelection = state.nav.pinSelection.clamp(homeApps.size),
-            listSelection = state.nav.listSelection.clamp(results.size),
+            listSelection = state.nav.listSelection.clamp(rowCount),
             hiddenSelection = state.nav.hiddenSelection.clamp(state.hidden.size),
             settingsRow = state.nav.settingsRow.clamp(SettingsRows.COUNT),
             actionSelection = state.nav.actionSelection.clamp(ActionRows.COUNT),
@@ -1079,6 +1147,7 @@ class LauncherViewModel(
         )
         return state.copy(
             results = results,
+            settingResults = settingResults,
             homeApps = homeApps,
             gridApps = gridKeys.mapNotNull { byKey[it] },
             pickerResults = pickerResults,
@@ -1106,9 +1175,24 @@ class LauncherViewModel(
         }
     }
 
+    private fun preparedSettings(): SettingsIndex.Prepared {
+        val locale = app.resources.configuration.locales[0].toLanguageTag()
+        val cached = settingsPrepared
+        if (cached != null && settingsLocale == locale) return cached
+        val titles = SettingsIndex.entries.associate { entry ->
+            entry.id to app.getString(settingsTitleRes(entry.id))
+        }
+        settingsLocale = locale
+        return SettingsIndex.prepare(titles).also { settingsPrepared = it }
+    }
+
+    private fun searchRowCount(state: LauncherUiState): Int =
+        state.results.size + if (state.nav.query.isBlank()) 0 else state.settingResults.size
+
     private fun LauncherUiState.navContext() = NavContext(
         pinCount = homeApps.size,
-        resultCount = results.size,
+        resultCount = searchRowCount(this),
+        appResultCount = results.size,
         hiddenCount = hidden.size,
         widgetCount = preferences.deck(nav.panel).size,
         feedRowCount = dev.ruka.keyline.domain.news.FeedCatalog.sources.size +
