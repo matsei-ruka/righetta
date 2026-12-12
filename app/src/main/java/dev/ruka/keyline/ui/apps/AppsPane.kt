@@ -43,7 +43,8 @@ import dev.ruka.keyline.ui.components.QueryLine
 import dev.ruka.keyline.ui.components.queryHeaderLine
 import dev.ruka.keyline.ui.components.queryHeaderSize
 import dev.ruka.keyline.ui.components.TextAction
-import dev.ruka.keyline.ui.components.rememberAppIcon
+import dev.ruka.keyline.domain.model.AppRecord
+import dev.ruka.keyline.domain.search.SettingsIndex
 import dev.ruka.keyline.ui.theme.LocalKeylineColors
 
 @Composable
@@ -98,37 +99,41 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
                     LaunchedEffect(selected, total) {
                         if (total > 0) listState.scrollToItem(selected.coerceIn(0, total - 1))
                     }
-                    val pinnedKeys = state.preferences.pinnedOrder.toSet()
+                    val pinnedKeys = remember(state.preferences.pinnedOrder) {
+                        state.preferences.pinnedOrder.toSet()
+                    }
                     SelectionHaptic(selected, state.preferences.scrubHaptics)
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                            items(total, key = { index ->
+                            items(
+                                count = total,
+                                key = { index ->
+                                    if (index < state.results.size) {
+                                        state.results[index].key
+                                    } else {
+                                        "setting:" + settings[index - state.results.size].id
+                                    }
+                                },
+                                contentType = { index ->
+                                    if (index < state.results.size) "app" else "setting"
+                                },
+                            ) { index ->
                                 if (index < state.results.size) {
-                                    state.results[index].key
-                                } else {
-                                    "setting:" + settings[index - state.results.size].id
-                                }
-                            }) { index ->
-                                if (index < state.results.size) {
-                                    val app = state.results[index]
-                                    AppRow(
-                                        label = app.label,
-                                        subtitle = app.subtitle,
+                                    IndexedAppRow(
+                                        app = state.results[index],
+                                        index = index,
                                         selected = index == selected,
-                                        pinned = app.key in pinnedKeys,
-                                        packageName = app.packageName,
-                                        activityName = app.activityName,
-                                        onClick = { actions.onResultClick(index) },
-                                        onLongClick = { actions.onResultLongClick(index) },
+                                        pinned = state.results[index].key in pinnedKeys,
+                                        actions = actions,
                                     )
                                 } else {
-                                    val hit = settings[index - state.results.size]
-                                    AppRow(
-                                        label = hit.title,
-                                        subtitle = kind,
+                                    IndexedSettingRow(
+                                        hit = settings[index - state.results.size],
+                                        index = index,
                                         selected = index == selected,
-                                        icon = gear,
-                                        onClick = { actions.onResultClick(index) },
+                                        kind = kind,
+                                        gear = gear,
+                                        actions = actions,
                                     )
                                 }
                             }
@@ -156,6 +161,47 @@ fun AppsPane(state: LauncherUiState, actions: LauncherActions) {
             }
         }
     }
+}
+
+@Composable
+private fun IndexedAppRow(
+    app: AppRecord,
+    index: Int,
+    selected: Boolean,
+    pinned: Boolean,
+    actions: LauncherActions,
+) {
+    val onClick = remember(actions, index) { { actions.onResultClick(index) } }
+    val onLongClick = remember(actions, index) { { actions.onResultLongClick(index) } }
+    AppRow(
+        label = app.label,
+        subtitle = app.subtitle,
+        selected = selected,
+        pinned = pinned,
+        packageName = app.packageName,
+        activityName = app.activityName,
+        onClick = onClick,
+        onLongClick = onLongClick,
+    )
+}
+
+@Composable
+private fun IndexedSettingRow(
+    hit: SettingsIndex.Match,
+    index: Int,
+    selected: Boolean,
+    kind: String,
+    gear: ImageBitmap,
+    actions: LauncherActions,
+) {
+    val onClick = remember(actions, index) { { actions.onResultClick(index) } }
+    AppRow(
+        label = hit.title,
+        subtitle = kind,
+        selected = selected,
+        icon = gear,
+        onClick = onClick,
+    )
 }
 
 @Composable

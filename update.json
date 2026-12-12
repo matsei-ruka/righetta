@@ -1,9 +1,9 @@
 {
-  "versionCode": 21,
-  "versionName": "0.7.9",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.9/righetta-0.7.9.apk",
-  "sha256": "d2f26f50b68000635ac4d2e733f7ebbb2e0714db47f27bf16ab966e012ab98aa",
+  "versionCode": 22,
+  "versionName": "0.7.10",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.10/righetta-0.7.10.apk",
+  "sha256": "b4555a4e1d19e3cb245fe20d07af70a2b40a7605804d6ca02a9f83dbb32f8644",
   "minSdk": 35,
-  "releaseNotes": "Search can open system settings.",
+  "releaseNotes": "Typing and search stay responsive.",
   "mandatory": false
 }

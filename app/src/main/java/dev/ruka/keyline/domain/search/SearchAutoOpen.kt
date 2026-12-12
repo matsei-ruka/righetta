@@ -27,11 +27,25 @@ object SearchAutoOpen {
         hits: List<HitKind>,
         query: String,
         alreadyLaunched: Boolean,
+    ): Boolean = decide(
+        enabled = enabled,
+        edit = edit,
+        appMatches = hits.count { it == HitKind.App },
+        query = query,
+        alreadyLaunched = alreadyLaunched,
+    )
+
+    fun decide(
+        enabled: Boolean,
+        edit: Edit,
+        appMatches: Int,
+        query: String,
+        alreadyLaunched: Boolean,
     ): Boolean {
         if (!enabled) return false
         if (edit != Edit.Typed) return false
         if (query.isEmpty()) return false
         if (alreadyLaunched) return false
-        return hits.count { it == HitKind.App } == 1
+        return appMatches == 1
     }
 }

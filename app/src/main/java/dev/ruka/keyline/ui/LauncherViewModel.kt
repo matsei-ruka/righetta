@@ -16,6 +16,7 @@ import dev.ruka.keyline.data.settings.SettingsAvailability
 import dev.ruka.keyline.data.settings.settingsTitleRes
 import dev.ruka.keyline.data.usage.UsageRepository
 import dev.ruka.keyline.domain.home.FrequentApps
+import dev.ruka.keyline.domain.home.HomeGridCache
 import dev.ruka.keyline.domain.input.KeyCommand
 import dev.ruka.keyline.domain.model.AppRecord
 import dev.ruka.keyline.domain.model.ThemeMode
@@ -29,6 +30,7 @@ import dev.ruka.keyline.domain.nav.Page
 import dev.ruka.keyline.domain.nav.SettingsRows
 import dev.ruka.keyline.domain.nav.goHome
 import dev.ruka.keyline.domain.search.FuzzyRanker
+import dev.ruka.keyline.domain.search.PreparedSearch
 import dev.ruka.keyline.domain.search.Ranker
 import dev.ruka.keyline.domain.search.SearchAutoOpen
 import dev.ruka.keyline.domain.search.SettingsIndex
@@ -93,7 +95,12 @@ class LauncherViewModel(
     private var launchedQuery: String? = null
     private var settingsResolved: Map<String, String> = emptyMap()
     private var settingsLocale: String? = null
+    private var settingsLocales: android.os.LocaleList? = null
     private var settingsPrepared: SettingsIndex.Prepared? = null
+    private var indexedApps: List<AppRecord>? = null
+    private var preparedApps: PreparedSearch? = null
+    private var appsByKey: Map<String, AppRecord> = emptyMap()
+    private val homeGrid = HomeGridCache()
 
     init {
         viewModelScope.launch {
@@ -956,8 +963,7 @@ class LauncherViewModel(
         val open = SearchAutoOpen.decide(
             enabled = next.preferences.searchAutoOpenSingle,
             edit = SearchAutoOpen.edit(before, query, fromTyping = true),
-            hits = List(next.results.size) { SearchAutoOpen.HitKind.App } +
-                List(next.settingResults.size) { SearchAutoOpen.HitKind.Other },
+            appMatches = next.results.size,
             query = query,
             alreadyLaunched = launchedQuery == query && query.isNotEmpty(),
         )
@@ -1097,8 +1103,9 @@ class LauncherViewModel(
     }
 
     private fun recompute(state: LauncherUiState): LauncherUiState {
-        val ranked = ranker.rank(state.nav.query, visibleApps.map { it.toSearchItem() })
-        val byKey = visibleApps.associateBy { it.key }
+        val prepared = appSearch()
+        val ranked = FuzzyRanker.rank(state.nav.query, prepared)
+        val byKey = appsByKey
         val results = ranked.mapNotNull { byKey[it.id] }
         val settingResults = if (state.nav.query.isBlank() || !state.preferences.searchShowSettings) {
             emptyList()
@@ -1111,15 +1118,16 @@ class LauncherViewModel(
             )
         }
         val rowCount = results.size + settingResults.size
-        val homeKeys = FrequentApps.rank(
+        homeGrid.refresh(
             pins = state.preferences.pinnedOrder,
-            candidates = visibleApps.map { it.key }.toSet(),
+            candidates = prepared.keys,
             history = state.preferences.launches,
             usageMillisByPackage = usageMillis,
-            limit = state.preferences.homeCount,
+            homeCount = state.preferences.homeCount,
+            gridCount = state.preferences.gridCount,
             nowMillis = System.currentTimeMillis(),
         )
-        val homeApps = homeKeys.mapNotNull { byKey[it] }
+        val homeApps = homeGrid.home.mapNotNull { byKey[it] }
         val pickerResults = filterProviders(state.nav.pickerQuery, state.providers)
         val nav = state.nav.copy(
             pinSelection = state.nav.pinSelection.clamp(homeApps.size),
@@ -1135,21 +1143,11 @@ class LauncherViewModel(
                 state.nav.eventFocus.clamp(visibleEvents(state).size)
             },
         )
-        val gridKeys = FrequentApps.rank(
-            pins = state.preferences.pinnedOrder,
-            candidates = visibleApps.map { it.key }.toSet(),
-            history = state.preferences.launches,
-            usageMillisByPackage = usageMillis,
-            limit = state.preferences.gridCount,
-            nowMillis = System.currentTimeMillis(),
-            minCount = FrequentApps.GRID_MIN,
-            maxCount = FrequentApps.GRID_MAX,
-        )
         return state.copy(
             results = results,
             settingResults = settingResults,
             homeApps = homeApps,
-            gridApps = gridKeys.mapNotNull { byKey[it] },
+            gridApps = homeGrid.grid.mapNotNull { byKey[it] },
             pickerResults = pickerResults,
             nav = nav,
         )
@@ -1175,9 +1173,22 @@ class LauncherViewModel(
         }
     }
 
+    private fun appSearch(): PreparedSearch {
+        val cached = preparedApps
+        if (cached != null && indexedApps === visibleApps) return cached
+        val prepared = FuzzyRanker.prepare(visibleApps.map { it.toSearchItem() })
+        appsByKey = visibleApps.associateBy { it.key }
+        indexedApps = visibleApps
+        preparedApps = prepared
+        return prepared
+    }
+
     private fun preparedSettings(): SettingsIndex.Prepared {
-        val locale = app.resources.configuration.locales[0].toLanguageTag()
+        val locales = app.resources.configuration.locales
         val cached = settingsPrepared
+        if (cached != null && locales == settingsLocales) return cached
+        val locale = if (locales.isEmpty) "und" else locales[0].toLanguageTag()
+        settingsLocales = locales
         if (cached != null && settingsLocale == locale) return cached
         val titles = SettingsIndex.entries.associate { entry ->
             entry.id to app.getString(settingsTitleRes(entry.id))

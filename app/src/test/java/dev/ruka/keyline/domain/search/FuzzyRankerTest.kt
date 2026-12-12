@@ -77,6 +77,50 @@ class FuzzyRankerTest {
         assertEquals(listOf("tight", "loose"), ids("gl", items))
     }
 
+    @Test
+    fun preparedIndexMatchesExplainRanking() {
+        val items = sample() + listOf(
+            item("cafe", "Café"),
+            item("browser", "Browser", listOf("chrome")),
+            item("loose", "zzgzzzzzzzzzzlzzzz"),
+        )
+        val prepared = FuzzyRanker.prepare(items)
+        assertEquals(items.map { it.id }.toSet(), prepared.keys)
+        assertEquals(prepared.keys, prepared.byKey.keys)
+        assertEquals(
+            items.sortedWith(compareBy({ it.title.lowercase() }, { it.id })).map { it.id },
+            prepared.alphabetical.map { it.id },
+        )
+        val queries = listOf("c", "chr", "chrome", "maps", "gm", "ps", "mess", "wifi", "store", "  maps  ", "zzz", "cafe", "gl", "Café")
+        for (query in queries) {
+            assertEquals(query, explained(query, items), FuzzyRanker.rank(query, prepared).map { it.id })
+            assertEquals(FuzzyRanker.rank(query, items).map { it.id }, FuzzyRanker.rank(query, prepared).map { it.id })
+        }
+        assertEquals(explained("", items), FuzzyRanker.rank("", prepared).map { it.id })
+        assertEquals(explained("   ", items), FuzzyRanker.rank("   ", prepared).map { it.id })
+    }
+
+    private fun explained(query: String, items: List<SearchItem>): List<String> {
+        val compact = buildString {
+            val decomposed = java.text.Normalizer.normalize(query, java.text.Normalizer.Form.NFD)
+            for (character in decomposed) {
+                if (character.category == CharCategory.NON_SPACING_MARK) continue
+                if (character.lowercaseChar().isLetterOrDigit()) append(character.lowercaseChar())
+            }
+        }
+        if (compact.isEmpty()) {
+            return items.sortedWith(compareBy({ it.title.lowercase() }, { it.id })).map { it.id }
+        }
+        return items.mapNotNull { item -> FuzzyRanker.explain(query, item)?.let { item to it } }
+            .sortedWith(
+                compareBy<Pair<SearchItem, Match>> { it.second.tier.ordinal }
+                    .thenByDescending { it.second.score }
+                    .thenBy { it.first.title.lowercase() }
+                    .thenBy { it.first.id },
+            )
+            .map { it.first.id }
+    }
+
     private fun sample(): List<SearchItem> = listOf(
         item("chrome", "Chrome"),
         item("chromium", "Chromium"),

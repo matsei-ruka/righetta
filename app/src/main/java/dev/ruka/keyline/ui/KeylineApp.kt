@@ -1,6 +1,5 @@
 package dev.ruka.keyline.ui
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import dev.ruka.keyline.applyTransparentSystemBars
 import androidx.compose.foundation.background
@@ -22,7 +21,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -78,10 +77,9 @@ fun KeylineApp(
     val fonts = remember(look) {
         LookBundle(look, AppFonts.family(look.uiFont), AppFonts.family(look.clockFont))
     }
-    val activity = LocalContext.current as? Activity
-    SideEffect {
-        val host = activity as? androidx.activity.ComponentActivity ?: return@SideEffect
-        host.applyTransparentSystemBars(darkIcons = !colors.dark)
+    val activity = LocalContext.current as? androidx.activity.ComponentActivity
+    LaunchedEffect(colors.dark) {
+        activity?.applyTransparentSystemBars(darkIcons = !colors.dark)
     }
     val density = LocalDensity.current
     val scaled = remember(density.density, density.fontScale, state.preferences.fontScale) {

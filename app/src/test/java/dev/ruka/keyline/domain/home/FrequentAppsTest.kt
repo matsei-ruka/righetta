@@ -99,6 +99,85 @@ class FrequentAppsTest {
         assertTrue(EventTime.label(tomorrow, allDay = true, nowMillis = morning, zone = zone).startsWith("Tomorrow"))
     }
 
+    @Test
+    fun linearPassMatchesThePerCandidateScan() {
+        val history = listOf(
+            LaunchEvent("com.a/A", now + 5_000L),
+            LaunchEvent("com.a/A", now - 1_000L),
+            LaunchEvent("com.b/B", now - 3 * DAY),
+            LaunchEvent("com.b/B", now - 10 * DAY),
+            LaunchEvent("com.c/C", now - 40 * DAY),
+            LaunchEvent("com.a/A", now - 2 * DAY),
+        )
+        val pool = setOf("com.a/A", "com.b/B", "com.c/C", "com.d/D", "com.e/E")
+        val usage = mapOf("com.d" to 1_200_000L, "com.e" to 600_000L)
+        assertEquals(
+            referenceRank(listOf("com.e/E", "com.e/E"), pool, history, usage, 4, now),
+            FrequentApps.rank(listOf("com.e/E", "com.e/E"), pool, history, usage, 4, now),
+        )
+        val many = (0 until 400).map { index ->
+            LaunchEvent(pool.elementAt(index % pool.size), now - index * 3_600_000L)
+        }
+        assertEquals(
+            referenceRank(emptyList(), pool, many, usage, 5, now),
+            FrequentApps.rank(emptyList(), pool, many, usage, 5, now),
+        )
+    }
+
+    @Test
+    fun typingDoesNotRankHomeOrGridAgain() {
+        val pins = listOf("com.a/A")
+        val history = listOf(LaunchEvent("com.b/B", now - 1_000L))
+        val usage = mapOf("com.d" to 60L * 60_000L)
+        val cache = HomeGridCache()
+        cache.refresh(pins, candidates, history, usage, 5, 12, now)
+        assertEquals(1, cache.refreshes)
+        val home = cache.home
+        val grid = cache.grid
+        cache.refresh(pins, candidates, history, usage, 5, 12, now + 60_000L)
+        assertEquals(1, cache.refreshes)
+        assertEquals(home, cache.home)
+        assertEquals(grid, cache.grid)
+        assertEquals(
+            FrequentApps.rank(pins, candidates, history, usage, 5, now),
+            home,
+        )
+        val later = history + LaunchEvent("com.c/C", now)
+        cache.refresh(pins, candidates, later, usage, 5, 12, now)
+        assertEquals(2, cache.refreshes)
+        assertEquals(FrequentApps.rank(pins, candidates, later, usage, 5, now), cache.home)
+    }
+
+    private fun referenceRank(
+        pins: List<String>,
+        pool: Set<String>,
+        history: List<LaunchEvent>,
+        usage: Map<String, Long>,
+        limit: Int,
+        at: Long,
+    ): List<String> {
+        val capped = limit.coerceIn(FrequentApps.MIN_COUNT, FrequentApps.MAX_COUNT)
+        val pinned = pins.filter { it in pool }.distinct().take(capped)
+        if (pinned.size >= capped) return pinned
+        val used = pinned.toSet()
+        val rest = pool.filter { it !in used }
+            .map { key ->
+                Triple(
+                    key,
+                    FrequentApps.score(key, history, usage, at),
+                    history.filter { it.appKey == key }.maxOfOrNull { it.atMillis } ?: 0L,
+                )
+            }
+            .sortedWith(
+                compareByDescending<Triple<String, Long, Long>> { it.second }
+                    .thenByDescending { it.third }
+                    .thenBy { it.first },
+            )
+            .map { it.first }
+            .take(capped - pinned.size)
+        return pinned + rest
+    }
+
     private companion object {
         const val DAY = 24L * 60L * 60L * 1000L
     }

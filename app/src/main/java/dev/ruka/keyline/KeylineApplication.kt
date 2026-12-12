@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import dev.ruka.keyline.data.icons.AppIconCache
 import dev.ruka.keyline.data.icons.ThemedIconCache
 import androidx.work.Configuration
 import androidx.work.WorkManager
@@ -34,6 +35,7 @@ class KeylineApplication : Application() {
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     ThemedIconCache.bump()
+                    AppIconCache.bump()
                 }
             },
             packages,

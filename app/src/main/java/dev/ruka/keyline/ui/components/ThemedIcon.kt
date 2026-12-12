@@ -24,7 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.ruka.keyline.data.icons.IconPacks
+import dev.ruka.keyline.data.icons.AppIconCache
 import dev.ruka.keyline.data.icons.ThemedIconCache
 import dev.ruka.keyline.domain.theme.ChipShape
 import dev.ruka.keyline.domain.theme.IconStyle
@@ -67,28 +67,25 @@ fun ThemedIcon(
             )
         }
     }
-    val original = remember(packageName, activityName, look.iconStyle, look.iconPack) {
-        if (themed) {
-            null
-        } else {
-            runCatching {
-                val raw = if (look.iconStyle == IconStyle.Pack) {
-                    IconPacks.icon(context, look.iconPack, component, 96)
-                } else {
-                    null
-                }
-                raw?.asImageBitmap() ?: context.packageManager.getActivityIcon(component).let { drawable ->
-                    val drawn = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
-                    val canvas = android.graphics.Canvas(drawn)
-                    drawable.setBounds(0, 0, 96, 96)
-                    drawable.draw(canvas)
-                    drawn.asImageBitmap()
-                }
-            }.getOrNull()
+    val plainSlot = remember(component, look.iconStyle, look.iconPack, AppIconCache.generation.intValue) {
+        "${AppIconCache.generation.intValue}|${component.flattenToShortString()}|${look.iconStyle.name}|${look.iconPack}"
+    }
+    var plain by remember(plainSlot) { mutableStateOf(if (themed) null else AppIconCache.peek(plainSlot)) }
+    if (preview == null && !themed) {
+        LaunchedEffect(plainSlot) {
+            if (plain != null) return@LaunchedEffect
+            plain = AppIconCache.load(
+                context.applicationContext,
+                component,
+                96,
+                look.iconPack,
+                plainSlot,
+            )
         }
     }
     val rendered = remember(bitmap) { bitmap?.asImageBitmap() }
-    val live = preview ?: rendered ?: original
+    val plainImage = remember(plain) { plain?.asImageBitmap() }
+    val live = preview ?: rendered ?: plainImage
     val shape = chipShape(look.chipShape)
     val end = if (padEnd) 10.dp else 0.dp
     if (look.iconStyle == IconStyle.OutlineChip || look.iconStyle == IconStyle.Tinted) {
@@ -114,6 +111,8 @@ fun ThemedIcon(
             contentDescription = null,
             modifier = Modifier.padding(end = end).size(size).clip(shape),
         )
+    } else {
+        Box(Modifier.padding(end = end).size(size))
     }
 }
 

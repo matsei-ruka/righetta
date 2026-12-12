@@ -35,20 +35,41 @@ object FrequentApps {
         val pinned = pins.filter { it in candidates }.distinct().take(capped)
         if (pinned.size >= capped) return pinned
         val used = pinned.toSet()
-        val rest = candidates.asSequence()
-            .filter { it !in used }
-            .map { key ->
-                Scored(
-                    key = key,
-                    score = score(key, history, usageMillisByPackage, nowMillis),
-                    last = history.filter { it.appKey == key }.maxOfOrNull { it.atMillis } ?: 0L,
-                )
+        val tallies = tally(history, nowMillis)
+        val rest = ArrayList<Scored>(candidates.size)
+        for (key in candidates) {
+            if (key in used) continue
+            val row = tallies[key]
+            val launchScore = row?.score ?: 0L
+            val last = row?.last ?: 0L
+            val usage = usageMillisByPackage[packageOf(key)] ?: 0L
+            rest.add(Scored(key, launchScore + usage / 600_000L, last))
+        }
+        rest.sortWith(compareByDescending<Scored> { it.score }.thenByDescending { it.last }.thenBy { it.key })
+        val take = capped - pinned.size
+        return if (rest.size <= take) pinned + rest.map { it.key } else pinned + rest.subList(0, take).map { it.key }
+    }
+
+    /**
+     * One pass over launch history. A future timestamp still counts as the
+     * latest launch, and it does not add points.
+     */
+    private fun tally(history: List<LaunchEvent>, nowMillis: Long): Map<String, Tally> {
+        val tallies = HashMap<String, Tally>(history.size.coerceAtLeast(1))
+        for (event in history) {
+            val row = tallies.getOrPut(event.appKey) { Tally() }
+            val age = nowMillis - event.atMillis
+            if (age >= 0) {
+                row.score += when {
+                    age <= DAY_MS -> 8L
+                    age <= 7 * DAY_MS -> 4L
+                    age <= 30 * DAY_MS -> 1L
+                    else -> 0L
+                }
             }
-            .sortedWith(compareByDescending<Scored> { it.score }.thenByDescending { it.last }.thenBy { it.key })
-            .map { it.key }
-            .take(capped - pinned.size)
-            .toList()
-        return pinned + rest
+            if (row.last == null || event.atMillis > row.last!!) row.last = event.atMillis
+        }
+        return tallies
     }
 
     fun score(
@@ -77,6 +98,72 @@ object FrequentApps {
     fun packageOf(appKey: String): String = appKey.substringBefore('/')
 
     private data class Scored(val key: String, val score: Long, val last: Long)
+
+    private class Tally(var score: Long = 0L, var last: Long? = null)
+}
+
+/**
+ * Home and grid lists. The same inputs keep the previous ranking, including
+ * when only the clock moved, so a keystroke does not rank again.
+ */
+class HomeGridCache {
+    private var pins: List<String>? = null
+    private var candidates: Set<String>? = null
+    private var history: List<LaunchEvent>? = null
+    private var usage: Map<String, Long>? = null
+    private var homeCount: Int = Int.MIN_VALUE
+    private var gridCount: Int = Int.MIN_VALUE
+    var home: List<String> = emptyList()
+        private set
+    var grid: List<String> = emptyList()
+        private set
+    var refreshes: Int = 0
+        private set
+
+    fun refresh(
+        pins: List<String>,
+        candidates: Set<String>,
+        history: List<LaunchEvent>,
+        usageMillisByPackage: Map<String, Long>,
+        homeCount: Int,
+        gridCount: Int,
+        nowMillis: Long,
+    ) {
+        if (this.pins === pins &&
+            this.candidates === candidates &&
+            this.history === history &&
+            this.usage === usageMillisByPackage &&
+            this.homeCount == homeCount &&
+            this.gridCount == gridCount
+        ) {
+            return
+        }
+        this.pins = pins
+        this.candidates = candidates
+        this.history = history
+        this.usage = usageMillisByPackage
+        this.homeCount = homeCount
+        this.gridCount = gridCount
+        refreshes += 1
+        home = FrequentApps.rank(
+            pins = pins,
+            candidates = candidates,
+            history = history,
+            usageMillisByPackage = usageMillisByPackage,
+            limit = homeCount,
+            nowMillis = nowMillis,
+        )
+        grid = FrequentApps.rank(
+            pins = pins,
+            candidates = candidates,
+            history = history,
+            usageMillisByPackage = usageMillisByPackage,
+            limit = gridCount,
+            nowMillis = nowMillis,
+            minCount = FrequentApps.GRID_MIN,
+            maxCount = FrequentApps.GRID_MAX,
+        )
+    }
 }
 
 data class LaunchEvent(
