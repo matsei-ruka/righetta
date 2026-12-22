@@ -1,9 +1,9 @@
 {
-  "versionCode": 22,
-  "versionName": "0.7.10",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.10/righetta-0.7.10.apk",
-  "sha256": "b4555a4e1d19e3cb245fe20d07af70a2b40a7605804d6ca02a9f83dbb32f8644",
+  "versionCode": 23,
+  "versionName": "0.7.11",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.11/righetta-0.7.11.apk",
+  "sha256": "cd8734c49ae77e3705cc839a6829f3ad3ac86a2b28cd63daf21ffbd56868c62d",
   "minSdk": 35,
-  "releaseNotes": "Typing and search stay responsive.",
+  "releaseNotes": "Four new modern themes: Obsidian, Aurora, Atelier and Ember.",
   "mandatory": false
 }

@@ -3,7 +3,7 @@ package dev.ruka.keyline.domain.theme
 import dev.ruka.keyline.domain.model.ThemeMode
 import dev.ruka.keyline.domain.model.UserPreferences
 
-enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Forest, Riviera, Carbon }
+enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Forest, Riviera, Carbon, Obsidian, Aurora, Atelier, Ember }
 
 enum class FontChoice { System, Inter, Outfit, SpaceGrotesk, Fredoka, Playfair, JetBrainsMono }
 
@@ -109,6 +109,26 @@ object ThemePresets {
             ThemePreset.Carbon,
             Palette(0xFF000000, 0xFFF4F4F4, 0xFFD0D0D0, 0xFF9A9A9A, 0xFF2A2A2A, 0xFFC8C8C8, 0xFF222222, true),
             "carbon", FontChoice.JetBrainsMono, FontChoice.Inter, IconStyle.Monochrome, ChipShape.RoundedSquare, 8,
+        ),
+        PresetSpec(
+            ThemePreset.Obsidian,
+            Palette(0xFF07080C, 0xFFF1F5FA, 0xFFC3CCD8, 0xFF8B96A6, 0xFF1E2430, 0xFF6FE3F2, 0xFF151A24, true),
+            "obsidian", FontChoice.SpaceGrotesk, FontChoice.Inter, IconStyle.Monochrome, ChipShape.Squircle, 10,
+        ),
+        PresetSpec(
+            ThemePreset.Aurora,
+            Palette(0xFF080A24, 0xFFF4F6FF, 0xFFCDD3F2, 0xFF9AA2CC, 0xFF222650, 0xFF4FE3C1, 0xFF1B2050, true),
+            "aurora", FontChoice.Outfit, FontChoice.Inter, IconStyle.Tinted, ChipShape.Circle, 26,
+        ),
+        PresetSpec(
+            ThemePreset.Atelier,
+            Palette(0xFFF4EFE6, 0xFF171513, 0xFF4A453E, 0xFF7A736A, 0xFFE1D9CB, 0xFFD93A22, 0xFFE6DDCF, false),
+            "swiss", FontChoice.SpaceGrotesk, FontChoice.Inter, IconStyle.OutlineChip, ChipShape.RoundedSquare, 6,
+        ),
+        PresetSpec(
+            ThemePreset.Ember,
+            Palette(0xFF140C10, 0xFFFFF3EA, 0xFFE6CBBB, 0xFFB69283, 0xFF3A242A, 0xFFFF9A5C, 0xFF3A1D24, true),
+            "ember", FontChoice.Playfair, FontChoice.Outfit, IconStyle.Tinted, ChipShape.Squircle, 18,
         ),
     )
 

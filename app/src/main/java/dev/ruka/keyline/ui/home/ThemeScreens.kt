@@ -265,4 +265,8 @@ private fun ThemePreset.label(): String = when (this) {
     ThemePreset.Forest -> "Forest"
     ThemePreset.Riviera -> "Riviera"
     ThemePreset.Carbon -> "Carbon"
+    ThemePreset.Obsidian -> "Obsidian"
+    ThemePreset.Aurora -> "Aurora"
+    ThemePreset.Atelier -> "Atelier"
+    ThemePreset.Ember -> "Ember"
 }
