@@ -48,6 +48,8 @@ data class LauncherUiState(
     val gridApps: List<AppRecord> = emptyList(),
     val articles: List<Article> = emptyList(),
     val newsOffline: Boolean = false,
+    val newsLoading: Boolean = false,
+    val newsFailed: Int = 0,
     val gestureHint: Boolean = false,
     val homeFit: Int = dev.ruka.keyline.domain.home.FrequentApps.MAX_COUNT,
     val iconPacks: List<dev.ruka.keyline.data.icons.IconPackInfo> = emptyList(),

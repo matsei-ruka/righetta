@@ -4,7 +4,7 @@ import android.content.Intent
 
 sealed interface HostRequest {
     data class Bind(val intent: Intent) : HostRequest
-    data class Configure(val intent: Intent) : HostRequest
+    data class Configure(val appWidgetId: Int) : HostRequest
     data object Calendar : HostRequest
     data object Usage : HostRequest
     data class UnknownSources(val intent: Intent) : HostRequest

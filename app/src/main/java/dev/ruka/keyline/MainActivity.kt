@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_INSTALL_UPDATE = "dev.ruka.keyline.INSTALL_UPDATE"
+        private const val REQUEST_CONFIGURE_WIDGET = 41
     }
 
     private val viewModel: LauncherViewModel by lazy(LazyThreadSafetyMode.NONE) {
@@ -52,11 +53,6 @@ class MainActivity : ComponentActivity() {
         viewModel.onBindResult(result.resultCode == RESULT_OK)
     }
 
-    private val configureWidget = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        viewModel.onConfigureResult(result.resultCode == RESULT_OK)
-    }
 
     private val pickWallpaper = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -74,7 +70,7 @@ class MainActivity : ComponentActivity() {
                         HostRequest.Calendar -> calendarPermission.launch(Manifest.permission.READ_CALENDAR)
                         HostRequest.Usage -> startActivity(usageAccessIntent())
                         is HostRequest.Bind -> bindWidget.launch(request.intent)
-                        is HostRequest.Configure -> configureWidget.launch(request.intent)
+                        is HostRequest.Configure -> startConfigure(request.appWidgetId)
                         is HostRequest.UnknownSources -> startActivity(request.intent)
                         HostRequest.PickWallpaper -> pickWallpaper.launch(
                             androidx.activity.result.PickVisualMediaRequest(
@@ -137,6 +133,32 @@ class MainActivity : ComponentActivity() {
         if (command is KeyCommand.Unhandled) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN) viewModel.onCommand(command)
         return true
+    }
+
+    /**
+     * The system starts a widget's configuration screen on our behalf. Launching its component
+     * directly fails for providers whose screen is not exported.
+     */
+    private fun startConfigure(appWidgetId: Int) {
+        try {
+            viewModel.widgetHost.startAppWidgetConfigureActivityForResult(
+                this,
+                appWidgetId,
+                0,
+                REQUEST_CONFIGURE_WIDGET,
+                null,
+            )
+        } catch (_: Throwable) {
+            viewModel.onConfigureFailed()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CONFIGURE_WIDGET) {
+            viewModel.onConfigureResult(resultCode == RESULT_OK)
+        }
     }
 
     private fun handleWidgetIntent(intent: Intent?) {

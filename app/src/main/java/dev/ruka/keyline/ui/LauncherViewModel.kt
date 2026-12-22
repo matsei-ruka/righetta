@@ -146,6 +146,7 @@ class LauncherViewModel(
     fun onAppStart() {
         if (startChecked) return
         startChecked = true
+        refreshNews(force = false)
         viewModelScope.launch(Dispatchers.IO) {
             val prefs = try {
                 preferencesRepository.current()
@@ -194,11 +195,18 @@ class LauncherViewModel(
             is AllocateResult.Ready -> commitPending(waiting.copy(appWidgetId = result.appWidgetId, provider = result.provider))
             is AllocateResult.NeedsConfigure -> {
                 pending = waiting.copy(appWidgetId = result.appWidgetId)
-                _requests.tryEmit(HostRequest.Configure(result.intent))
+                _requests.tryEmit(HostRequest.Configure(result.appWidgetId))
             }
             is AllocateResult.NeedsBind -> widgets.delete(waiting.appWidgetId)
             AllocateResult.Failed -> Unit
         }
+    }
+
+    fun onConfigureFailed() {
+        val waiting = pending ?: return
+        pending = null
+        widgets.delete(waiting.appWidgetId)
+        _state.value = _state.value.copy(notice = Notice.OpenFailed)
     }
 
     fun onConfigureResult(ok: Boolean) {
@@ -395,9 +403,12 @@ class LauncherViewModel(
                 viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
             }
             Effect.AddWidget -> {
+                // Load the providers first, then build the picker from the state that holds them.
+                // Copying the older `current` here used to wipe the list, so even Righetta's own
+                // Clock and Calendar rows were missing and the picker said "No matching apps".
                 refreshProviders()
                 _state.value = recompute(
-                    current.copy(
+                    _state.value.copy(
                         nav = outcome.state.copy(page = Page.WidgetPicker, pickerQuery = "", pickerSelection = 0),
                         notice = null,
                     ),
@@ -613,19 +624,44 @@ class LauncherViewModel(
         }
     }
 
+    private var newsJob: kotlinx.coroutines.Job? = null
+
     override fun refreshNews(force: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
+        val running = newsJob
+        if (running?.isActive == true) {
+            if (!force) return
+            running.cancel()
+        }
+        _state.value = _state.value.copy(newsLoading = true, newsOffline = false)
+        newsJob = viewModelScope.launch(Dispatchers.IO) {
             try {
+                val repository = dev.ruka.keyline.data.news.FeedRepository(app)
                 val prefs = preferencesRepository.current()
-                val snapshot = dev.ruka.keyline.data.news.FeedRepository(app).load(
-                    prefs.disabledFeeds,
-                    prefs.feedUrls,
-                    prefs.feedTopics,
-                    force,
+                if (_state.value.articles.isEmpty()) {
+                    val saved = repository.cached()
+                    if (saved.isNotEmpty()) _state.value = _state.value.copy(articles = saved)
+                }
+                if (!force && repository.isFresh()) {
+                    _state.value = _state.value.copy(newsLoading = false, newsOffline = false, newsFailed = 0)
+                    return@launch
+                }
+                val result = repository.load(prefs.disabledFeeds, prefs.feedUrls, prefs.feedTopics) { progress ->
+                    _state.value = _state.value.copy(
+                        articles = progress.articles.ifEmpty { _state.value.articles },
+                        newsLoading = !progress.finished,
+                        newsFailed = progress.failed,
+                    )
+                }
+                _state.value = _state.value.copy(
+                    articles = result.articles.ifEmpty { _state.value.articles },
+                    newsLoading = false,
+                    newsFailed = result.failed,
+                    newsOffline = result.unreachable,
                 )
-                _state.value = _state.value.copy(articles = snapshot.articles, newsOffline = snapshot.offline)
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Throwable) {
-                _state.value = _state.value.copy(newsOffline = true)
+                _state.value = _state.value.copy(newsLoading = false, newsOffline = true)
             }
         }
     }
@@ -877,7 +913,7 @@ class LauncherViewModel(
             }
             is AllocateResult.NeedsConfigure -> {
                 pending = PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, choice.provider, WidgetSpan.Regular)
-                _requests.tryEmit(HostRequest.Configure(result.intent))
+                _requests.tryEmit(HostRequest.Configure(result.appWidgetId))
             }
             AllocateResult.Failed -> _state.value = _state.value.copy(notice = Notice.OpenFailed)
         }

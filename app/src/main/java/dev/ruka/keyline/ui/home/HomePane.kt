@@ -119,8 +119,26 @@ fun HomePane(
         }
         actions.setKeyOverlay { command ->
             when (command) {
-                KeyCommand.Up, KeyCommand.Down -> {
+                KeyCommand.Up -> {
+                    menuIndex.intValue = (menuIndex.intValue + 2) % 3
+                    true
+                }
+                KeyCommand.Down -> {
                     menuIndex.intValue = (menuIndex.intValue + 1) % 3
+                    true
+                }
+                is KeyCommand.Type -> {
+                    val row = homeMenuShortcut(command.text, editing)
+                    if (row == null) {
+                        true
+                    } else {
+                        menu = false
+                        chooseMenu(row, editing, actions)
+                        true
+                    }
+                }
+                KeyCommand.Menu -> {
+                    menu = false
                     true
                 }
                 KeyCommand.Confirm -> {
@@ -146,7 +164,8 @@ fun HomePane(
         menuIndex.intValue = 0
         menu = true
     }
-    LaunchedEffect(menu, menuIndex.intValue, editing) {
+    val menuInfo = homeMenuInfo(state)
+    LaunchedEffect(menu, menuIndex.intValue, editing, menuInfo) {
         if (!menu) {
             onMenu(null)
             return@LaunchedEffect
@@ -160,6 +179,7 @@ fun HomePane(
                     chooseMenu(index, editing, actions)
                 },
                 onDismiss = { menu = false },
+                info = menuInfo,
             ),
         )
     }
@@ -382,6 +402,7 @@ data class HomeMenuRequest(
     val selected: Int,
     val onChoose: (Int) -> Unit,
     val onDismiss: () -> Unit,
+    val info: HomeMenuInfo = HomeMenuInfo(),
 )
 
 private fun Modifier.centerSwipes(
@@ -432,77 +453,6 @@ private fun chooseMenu(index: Int, editing: Boolean, actions: LauncherActions) {
         0 -> actions.showSettings()
         2 -> actions.showThemes()
         else -> if (editing) actions.onCommand(KeyCommand.Insert) else actions.onCommand(KeyCommand.EditWidgets)
-    }
-}
-
-@Composable
-fun HomeMenuOverlay(request: HomeMenuRequest) {
-    val colors = LocalKeylineColors.current
-    val second = stringResource(if (request.editing) R.string.menu_add else R.string.menu_widgets)
-    val labels = listOf(stringResource(R.string.menu_settings), second, stringResource(R.string.menu_themes))
-    val dismiss = remember { MutableInteractionSource() }
-    val plate = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(interactionSource = dismiss, indication = null, onClick = request.onDismiss),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .padding(horizontal = 28.dp)
-                .fillMaxWidth()
-                .shadow(8.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.background)
-                .clickable(interactionSource = plate, indication = null) {}
-                .padding(horizontal = 12.dp, vertical = 20.dp),
-        ) {
-            labels.forEachIndexed { index, label ->
-                if (index > 0) Spacer(Modifier.height(28.dp))
-                MenuLine(
-                    label = label,
-                    selected = index == request.selected,
-                    onClick = { request.onChoose(index) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuLine(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = LocalKeylineColors.current
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier
-            .heightIn(min = 72.dp)
-            .padding(end = 28.dp)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics {
-                role = Role.Button
-                this.selected = selected
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(28.dp), contentAlignment = Alignment.CenterStart) {
-            if (selected) {
-                BasicText("▸", style = keylineText(colors.accent, 22.sp))
-            }
-        }
-        BasicText(
-            text = label,
-            style = keylineText(
-                color = if (selected) colors.accent else colors.foreground,
-                size = 28.sp,
-            ),
-        )
     }
 }
 

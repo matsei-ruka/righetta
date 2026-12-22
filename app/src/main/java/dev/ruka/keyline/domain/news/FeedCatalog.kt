@@ -34,8 +34,10 @@ object FeedCatalog {
         FeedSource("ansa", "ANSA", FeedCategory.Italy, "https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml"),
         FeedSource("repubblica", "la Repubblica", FeedCategory.Italy, "https://www.repubblica.it/rss/homepage/rss2.0.xml"),
         FeedSource("cnbc", "CNBC", FeedCategory.Business, "https://www.cnbc.com/id/100727362/device/rss/rss.html"),
-        FeedSource("arabian", "Arabian Business", FeedCategory.Business, "https://www.arabianbusiness.com/feed"),
+        FeedSource("techcrunch", "TechCrunch", FeedCategory.Business, "https://techcrunch.com/feed/"),
         FeedSource("bbc-tech", "BBC Technology", FeedCategory.Business, "https://feeds.bbci.co.uk/news/technology/rss.xml"),
+        FeedSource("sky", "Sky News", FeedCategory.World, "https://feeds.skynews.com/feeds/rss/world.xml"),
+        FeedSource("corriere", "Corriere della Sera", FeedCategory.Italy, "https://xml2.corriereobjects.it/rss/homepage.xml"),
     )
 
     fun enabled(disabledIds: Set<String>): List<FeedSource> = sources.filter { it.id !in disabledIds }

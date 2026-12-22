@@ -256,7 +256,7 @@ private fun WallpaperGrid(selected: String, onPick: (String) -> Unit) {
     }
 }
 
-private fun ThemePreset.label(): String = when (this) {
+internal fun ThemePreset.label(): String = when (this) {
     ThemePreset.DefaultDark -> "Default Dark"
     ThemePreset.DefaultLight -> "Default Light"
     ThemePreset.Dusk -> "Dusk"

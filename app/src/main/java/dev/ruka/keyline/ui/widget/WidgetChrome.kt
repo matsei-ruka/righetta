@@ -1,8 +1,11 @@
 package dev.ruka.keyline.ui.widget
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.os.Bundle
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,7 +59,7 @@ fun WidgetPickerPane(state: LauncherUiState, actions: LauncherActions) {
         Spacer(Modifier.height(8.dp))
         if (state.pickerResults.isEmpty()) {
             BasicText(
-                text = stringResource(R.string.no_matches),
+                text = stringResource(R.string.picker_empty),
                 style = keylineText(colors.tertiary, 14.sp),
             )
             return
@@ -91,20 +94,28 @@ fun HostedWidget(widget: PlacedWidget, host: KeylineAppWidgetHost) {
         return
     }
     key(widget.appWidgetId) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height),
-            factory = { context ->
-                val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(widget.appWidgetId)
-                if (info == null) {
-                    View(context)
-                } else {
-                    host.createView(context, widget.appWidgetId, info).apply {
-                        setAppWidget(widget.appWidgetId, info)
+        BoxWithConstraints(Modifier.fillMaxWidth().height(height)) {
+            val widthDp = maxWidth.value.toInt()
+            val heightDp = height.value.toInt()
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(widget.appWidgetId)
+                    if (info == null) {
+                        View(context)
+                    } else {
+                        host.createView(context, widget.appWidgetId, info).apply {
+                            setAppWidget(widget.appWidgetId, info)
+                        }
                     }
-                }
-            },
-        )
+                },
+                update = { view ->
+                    // Tell the provider the real size it is drawn at, so it can pick a layout.
+                    if (view is AppWidgetHostView) {
+                        runCatching { view.updateAppWidgetSize(Bundle(), widthDp, heightDp, widthDp, heightDp) }
+                    }
+                },
+            )
+        }
     }
 }

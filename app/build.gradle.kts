@@ -45,8 +45,8 @@ android {
         applicationId = "dev.ruka.keyline"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 23
-        versionName = "0.7.11"
+        versionCode = 24
+        versionName = "0.7.12"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -201,7 +201,7 @@ tasks.register("writeUpdateManifest") {
               "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v$versionName/righetta-$versionName.apk",
               "sha256": "$digest",
               "minSdk": $minSdk,
-              "releaseNotes": "Four new modern themes: Obsidian, Aurora, Atelier and Ember.",
+              "releaseNotes": "Widgets work again: the picker lists Righetta Clock and Calendar and every installed widget, and adding, setting up and resizing are fixed. Stories load in parallel with clear loading and error messages. New bottom quick menu with icons, live details and 1-3 / S W T shortcuts.",
               "mandatory": false
             }
             """.trimIndent() + "\n",

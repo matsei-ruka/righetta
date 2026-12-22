@@ -41,6 +41,7 @@ import dev.ruka.keyline.R
 import dev.ruka.keyline.data.news.StoryImages
 import dev.ruka.keyline.domain.input.KeyCommand
 import dev.ruka.keyline.domain.news.Article
+import dev.ruka.keyline.domain.news.FeedCatalog
 import dev.ruka.keyline.domain.news.ago
 import dev.ruka.keyline.domain.widget.PlacedWidget
 import dev.ruka.keyline.ui.LauncherActions
@@ -64,15 +65,23 @@ fun FeedPane(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             BasicText(stringResource(R.string.feed_title), style = keylineText(colors.tertiary, 12.sp))
             BasicText(
-                text = stringResource(R.string.feed_refresh),
-                modifier = Modifier.clickable { actions.refreshNews(force = true) },
-                style = keylineText(colors.accent, 12.sp),
+                text = stringResource(if (state.newsLoading) R.string.feed_loading_short else R.string.feed_refresh),
+                modifier = Modifier.clickable(enabled = !state.newsLoading) { actions.refreshNews(force = true) },
+                style = keylineText(if (state.newsLoading) colors.tertiary else colors.accent, 12.sp),
             )
         }
         Spacer(Modifier.height(8.dp))
         if (state.articles.isEmpty()) {
+            val noFeeds = FeedCatalog.enabled(state.preferences.disabledFeeds).isEmpty() &&
+                state.preferences.feedUrls.isEmpty() && state.preferences.feedTopics.isEmpty()
+            val message = when {
+                state.newsLoading -> R.string.feed_loading
+                noFeeds -> R.string.feed_none_on
+                state.newsOffline -> R.string.feed_offline
+                else -> R.string.feed_empty
+            }
             BasicText(
-                text = stringResource(if (state.newsOffline) R.string.feed_offline else R.string.feed_empty),
+                text = stringResource(message),
                 style = keylineText(colors.secondary, 16.sp),
             )
         }
@@ -137,6 +146,7 @@ fun FeedPane(
                                     }
                                 },
                                 onDismiss = { onMenu(null) },
+                                info = homeMenuInfo(state),
                             ),
                         )
                     })

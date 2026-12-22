@@ -18,7 +18,7 @@ class FeedMixTest {
         val mixed = FeedMix.select(articles, perSource = 2, limit = 10)
         assertEquals(listOf("Only from B", "One outlet leads the day", "Second from A"), mixed.map { it.title })
         assertTrue(mixed.count { it.source == "A" } <= 2)
-        assertEquals(16, FeedCatalog.sources.size)
+        assertEquals(18, FeedCatalog.sources.size)
         assertTrue(FeedCatalog.sources.all { it.url.startsWith("https://") })
         assertEquals(FeedCatalog.sources.size, FeedCatalog.sources.map { it.id }.distinct().size)
     }

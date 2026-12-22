@@ -1,6 +1,7 @@
 package dev.ruka.keyline.widget
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,12 +9,13 @@ import android.os.Bundle
 import dev.ruka.keyline.domain.widget.WidgetChoice
 import dev.ruka.keyline.domain.widget.WidgetKind
 import dev.ruka.keyline.domain.widget.WidgetLayout
+import dev.ruka.keyline.domain.widget.WidgetProviders
 import dev.ruka.keyline.domain.widget.WidgetSpan
 
 sealed interface AllocateResult {
     data class Ready(val appWidgetId: Int, val provider: String) : AllocateResult
     data class NeedsBind(val appWidgetId: Int, val intent: Intent) : AllocateResult
-    data class NeedsConfigure(val appWidgetId: Int, val intent: Intent) : AllocateResult
+    data class NeedsConfigure(val appWidgetId: Int) : AllocateResult
     data object Failed : AllocateResult
 }
 
@@ -23,13 +25,34 @@ class WidgetController(context: Context) {
     private val manager = AppWidgetManager.getInstance(appContext)
     val host: KeylineAppWidgetHost = KeylineAppWidgetHost(appContext)
 
+    /**
+     * Every widget the system offers, one pass per provider. A provider whose label cannot be
+     * read is still listed under its class name; one bad provider never empties the picker.
+     */
     fun providers(): List<WidgetChoice> {
-        return manager.installedProviders.mapNotNull { info ->
-            val flat = info.provider.flattenToString()
-            if (flat == WidgetLayout.CLOCK_PROVIDER || flat == WidgetLayout.CALENDAR_PROVIDER) return@mapNotNull null
-            val label = info.loadLabel(appContext.packageManager)?.toString()?.trim().orEmpty()
-                .ifEmpty { info.provider.className.substringAfterLast('.') }
-            WidgetChoice(id = flat, label = label, kind = WidgetKind.App, provider = flat)
+        val pm = appContext.packageManager
+        val installed = try {
+            manager.installedProviders
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        return installed.mapNotNull { info ->
+            try {
+                val flat = info.provider.flattenToString()
+                val label = runCatching { info.loadLabel(pm)?.toString() }.getOrNull()
+                val appLabel = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
+                }.getOrNull()
+                WidgetProviders.choice(
+                    flat = flat,
+                    className = info.provider.className,
+                    label = label,
+                    appLabel = appLabel,
+                    homeScreen = (info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0,
+                )
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 
@@ -59,11 +82,7 @@ class WidgetController(context: Context) {
         }
         val configure = info.configure
         if (configure != null) {
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
-                component = configure
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-            }
-            return AllocateResult.NeedsConfigure(appWidgetId, intent)
+            return AllocateResult.NeedsConfigure(appWidgetId)
         }
         applySpan(appWidgetId, WidgetSpan.Regular)
         return AllocateResult.Ready(appWidgetId, info.provider.flattenToString())
@@ -81,7 +100,11 @@ class WidgetController(context: Context) {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 360)
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height)
             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height + 32)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
         }
-        manager.updateAppWidgetOptions(appWidgetId, options)
+        try {
+            manager.updateAppWidgetOptions(appWidgetId, options)
+        } catch (_: Throwable) {
+        }
     }
 }

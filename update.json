@@ -1,9 +1,9 @@
 {
-  "versionCode": 23,
-  "versionName": "0.7.11",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.11/righetta-0.7.11.apk",
-  "sha256": "cd8734c49ae77e3705cc839a6829f3ad3ac86a2b28cd63daf21ffbd56868c62d",
+  "versionCode": 24,
+  "versionName": "0.7.12",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.12/righetta-0.7.12.apk",
+  "sha256": "2d3cf2c4463a6ded49bc1415779749601c92acb4e92080f7af271da26871d196",
   "minSdk": 35,
-  "releaseNotes": "Four new modern themes: Obsidian, Aurora, Atelier and Ember.",
+  "releaseNotes": "Widgets work again: the picker lists Righetta Clock and Calendar and every installed widget, and adding, setting up and resizing are fixed. Stories load in parallel with clear loading and error messages. New bottom quick menu with icons, live details and 1-3 / S W T shortcuts.",
   "mandatory": false
 }

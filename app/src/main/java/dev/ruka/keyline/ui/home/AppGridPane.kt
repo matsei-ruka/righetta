@@ -92,7 +92,7 @@ fun AppGridPane(
                                 2 -> actions.showThemes()
                                 else -> actions.onCommand(dev.ruka.keyline.domain.input.KeyCommand.EditWidgets)
                             }
-                        }, { onMenu(null) }))
+                        }, { onMenu(null) }, homeMenuInfo(state)))
                     })
                 },
         ) {
