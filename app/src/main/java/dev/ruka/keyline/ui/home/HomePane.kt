@@ -457,7 +457,7 @@ private fun chooseMenu(index: Int, editing: Boolean, actions: LauncherActions) {
 }
 
 @Composable
-private fun WidgetCard(
+internal fun WidgetCard(
     widget: PlacedWidget,
     selected: Boolean,
     editing: Boolean,

@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
-            KeylineApp(state = state, actions = viewModel, widgetHost = viewModel.widgetHost)
+            KeylineApp(state = state, actions = viewModel, widgetHost = viewModel.widgetHost, widgetPreviews = viewModel.widgetPreviews)
         }
         viewModel.onAppStart()
         handleWidgetIntent(intent)

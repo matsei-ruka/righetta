@@ -70,6 +70,10 @@ data class NavState(
     val widgetSelection: Int = 0,
     val pickerQuery: String = "",
     val pickerSelection: Int = 0,
+    /** Where a new widget goes in the target panel's list; -1 is the bottom. */
+    val pickerInsert: Int = -1,
+    /** Index of the widget being replaced, or -1 when the picker is adding. */
+    val pickerReplace: Int = -1,
     val eventFocus: Int = -1,
     val panel: HomePanel = HomePanel.Home,
     val gestureRow: Int = 0,
@@ -134,7 +138,9 @@ sealed interface Effect {
     data class MoveWidget(val index: Int, val delta: Int) : Effect
     data class RemoveWidget(val index: Int) : Effect
     data class ResizeWidget(val index: Int) : Effect
-    data object AddWidget : Effect
+    /** Opens the picker to add a widget at [at] (0 is the top, -1 the bottom). */
+    data class AddWidget(val at: Int = -1) : Effect
+    data class ReplaceWidget(val index: Int) : Effect
     data class PickProvider(val index: Int) : Effect
 }
 
@@ -226,7 +232,7 @@ object NavReducer {
             KeyCommand.EditWidgets -> NavOutcome(state.copy(page = Page.Widgets, widgetSelection = 0), Effect.None)
             KeyCommand.Insert -> NavOutcome(
                 state.copy(page = Page.Widgets, widgetSelection = 0),
-                Effect.AddWidget,
+                Effect.AddWidget(-1),
             )
             KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
         }
@@ -391,9 +397,10 @@ object NavReducer {
     private fun reduceWidgets(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
         val index = state.widgetSelection.clampIndex(context.widgetCount)
         return when (command) {
-            is KeyCommand.Type, KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> {
-                NavOutcome(state, Effect.None)
-            }
+            is KeyCommand.Type -> widgetShortcut(state, command.text, index, context.widgetCount)
+            KeyCommand.PanelPrevious -> NavOutcome(state.copy(panel = state.panel.step(-1), widgetSelection = 0), Effect.None)
+            KeyCommand.PanelNext -> NavOutcome(state.copy(panel = state.panel.step(1), widgetSelection = 0), Effect.None)
+            KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
             KeyCommand.Up -> NavOutcome(
                 state.copy(widgetSelection = (index - 1).clampIndex(context.widgetCount)),
                 Effect.None,
@@ -412,11 +419,35 @@ object NavReducer {
                 if (context.widgetCount <= 0) NavOutcome(state, Effect.None)
                 else NavOutcome(state, Effect.RemoveWidget(index))
             }
-            KeyCommand.Insert -> NavOutcome(state, Effect.AddWidget)
+            KeyCommand.Insert -> NavOutcome(state, Effect.AddWidget(addAfter(index, context.widgetCount)))
             KeyCommand.EditWidgets, KeyCommand.Back, KeyCommand.OpenList -> NavOutcome(state.goHome(), Effect.None)
             KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
         }
     }
+
+    /** New widgets go right below the selected one, or at the top of an empty list. */
+    private fun addAfter(index: Int, count: Int): Int = if (count <= 0) 0 else (index + 1).coerceAtMost(count)
+
+    private fun widgetShortcut(state: NavState, text: String, index: Int, count: Int): NavOutcome {
+        val none = NavOutcome(state, Effect.None)
+        return when (text.lowercase()) {
+            "1" -> NavOutcome(state.copy(panel = HomePanel.Feed, widgetSelection = 0), Effect.None)
+            "2" -> NavOutcome(state.copy(panel = HomePanel.Home, widgetSelection = 0), Effect.None)
+            "3" -> NavOutcome(state.copy(panel = HomePanel.Apps, widgetSelection = 0), Effect.None)
+            "a" -> NavOutcome(state, Effect.AddWidget(addAfter(index, count)))
+            "t" -> NavOutcome(state, Effect.AddWidget(0))
+            "b" -> NavOutcome(state, Effect.AddWidget(-1))
+            "k", "u" -> moveWidget(state, index, -1, count)
+            "j", "d" -> moveWidget(state, index, 1, count)
+            "r" -> if (count <= 0) none else NavOutcome(state, Effect.ReplaceWidget(index))
+            "x" -> if (count <= 0) none else NavOutcome(state, Effect.RemoveWidget(index))
+            "s" -> if (count <= 0) none else NavOutcome(state, Effect.ResizeWidget(index))
+            else -> none
+        }
+    }
+
+    /** Where the picker will put a new widget, with the bottom (-1) resolved against [count]. */
+    fun insertPosition(insert: Int, count: Int): Int = if (insert < 0) count else insert.coerceIn(0, count)
 
     private fun reducePicker(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
         return when (command) {
@@ -446,12 +477,27 @@ object NavReducer {
                 else NavOutcome(state, Effect.PickProvider(state.pickerSelection.clampIndex(context.pickerCount)))
             }
             KeyCommand.Back, KeyCommand.EditWidgets -> NavOutcome(
-                state.copy(page = Page.Widgets, pickerQuery = ""),
+                state.copy(page = Page.Widgets, pickerQuery = "", pickerReplace = -1, pickerInsert = -1),
                 Effect.None,
             )
-            KeyCommand.Left, KeyCommand.Right, KeyCommand.OpenList, KeyCommand.Menu,
-            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled,
-            -> {
+            KeyCommand.Left, KeyCommand.Right -> {
+                if (state.pickerReplace >= 0) {
+                    NavOutcome(state, Effect.None)
+                } else {
+                    val delta = if (command == KeyCommand.Left) -1 else 1
+                    val next = (insertPosition(state.pickerInsert, context.widgetCount) + delta).coerceIn(0, context.widgetCount)
+                    NavOutcome(state.copy(pickerInsert = next), Effect.None)
+                }
+            }
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext -> {
+                if (state.pickerReplace >= 0) {
+                    NavOutcome(state, Effect.None)
+                } else {
+                    val delta = if (command == KeyCommand.PanelPrevious) -1 else 1
+                    NavOutcome(state.copy(panel = state.panel.step(delta), pickerInsert = -1), Effect.None)
+                }
+            }
+            KeyCommand.OpenList, KeyCommand.Menu, KeyCommand.Unhandled -> {
                 NavOutcome(state, Effect.None)
             }
         }
@@ -536,6 +582,8 @@ internal fun NavState.goHome(): NavState = copy(
     query = "",
     listSelection = 0,
     pickerQuery = "",
+    pickerInsert = -1,
+    pickerReplace = -1,
     eventFocus = -1,
     panel = HomePanel.Home,
 )

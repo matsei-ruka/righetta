@@ -45,8 +45,8 @@ android {
         applicationId = "dev.ruka.keyline"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 24
-        versionName = "0.7.12"
+        versionCode = 25
+        versionName = "0.7.13"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -201,7 +201,7 @@ tasks.register("writeUpdateManifest") {
               "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v$versionName/righetta-$versionName.apk",
               "sha256": "$digest",
               "minSdk": $minSdk,
-              "releaseNotes": "Widgets work again: the picker lists Righetta Clock and Calendar and every installed widget, and adding, setting up and resizing are fixed. Stories load in parallel with clear loading and error messages. New bottom quick menu with icons, live details and 1-3 / S W T shortcuts.",
+              "releaseNotes": "New Omarchy theme: Tokyo Night slate, JetBrains Mono and a Hyprland-style tiled wallpaper. Widgets are now fully manageable: preview before adding, choose where they go, move up and down, resize, replace and delete, with keyboard shortcuts (K/J move, R replace, X delete, S size, A add).",
               "mandatory": false
             }
             """.trimIndent() + "\n",

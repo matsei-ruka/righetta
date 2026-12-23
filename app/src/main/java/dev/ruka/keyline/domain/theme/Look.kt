@@ -3,7 +3,7 @@ package dev.ruka.keyline.domain.theme
 import dev.ruka.keyline.domain.model.ThemeMode
 import dev.ruka.keyline.domain.model.UserPreferences
 
-enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Forest, Riviera, Carbon, Obsidian, Aurora, Atelier, Ember }
+enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Forest, Riviera, Carbon, Obsidian, Aurora, Atelier, Ember, Omarchy }
 
 enum class FontChoice { System, Inter, Outfit, SpaceGrotesk, Fredoka, Playfair, JetBrainsMono }
 
@@ -129,6 +129,12 @@ object ThemePresets {
             ThemePreset.Ember,
             Palette(0xFF140C10, 0xFFFFF3EA, 0xFFE6CBBB, 0xFFB69283, 0xFF3A242A, 0xFFFF9A5C, 0xFF3A1D24, true),
             "ember", FontChoice.Playfair, FontChoice.Outfit, IconStyle.Tinted, ChipShape.Squircle, 18,
+        ),
+        // Tokyo Night as shipped with Omarchy: slate #1a1b26, tiling card #24283b, Hyprland blue #7aa2f7.
+        PresetSpec(
+            ThemePreset.Omarchy,
+            Palette(0xFF1A1B26, 0xFFC0CAF5, 0xFFA9B1D6, 0xFF7984B1, 0xFF414868, 0xFF7AA2F7, 0xFF24283B, true),
+            "omarchy", FontChoice.JetBrainsMono, FontChoice.JetBrainsMono, IconStyle.Monochrome, ChipShape.RoundedSquare, 12,
         ),
     )
 

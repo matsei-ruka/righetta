@@ -37,47 +37,6 @@ import dev.ruka.keyline.ui.theme.keylineText
 import dev.ruka.keyline.widget.KeylineAppWidgetHost
 
 @Composable
-fun WidgetPickerPane(state: LauncherUiState, actions: LauncherActions) {
-    val colors = LocalKeylineColors.current
-    val listState = rememberLazyListState()
-    val selected = state.nav.pickerSelection
-    LaunchedEffect(selected, state.pickerResults.size) {
-        val last = state.pickerResults.lastIndex
-        if (last >= 0) listState.scrollToItem(selected.coerceIn(0, last))
-    }
-    Column(Modifier.fillMaxSize().background(colors.background)) {
-        Spacer(Modifier.height(8.dp))
-        BasicText(
-            text = if (state.nav.pickerQuery.isEmpty()) {
-                stringResource(R.string.picker_title)
-            } else {
-                state.nav.pickerQuery
-            },
-            modifier = Modifier.semantics { heading() },
-            style = keylineText(colors.foreground, 28.sp, FontWeight.Medium),
-        )
-        Spacer(Modifier.height(8.dp))
-        if (state.pickerResults.isEmpty()) {
-            BasicText(
-                text = stringResource(R.string.picker_empty),
-                style = keylineText(colors.tertiary, 14.sp),
-            )
-            return
-        }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(state.pickerResults, key = { _, choice -> choice.id }) { index, choice ->
-                ChoiceRow(
-                    label = choice.label,
-                    value = null,
-                    selected = index == selected,
-                    onClick = { actions.onPickerClick(index) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun HostedWidget(widget: PlacedWidget, host: KeylineAppWidgetHost) {
     val colors = LocalKeylineColors.current
     val height = when (widget.span) {

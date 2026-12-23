@@ -208,7 +208,7 @@ class NavReducerTest {
         val removed = reduce(moved.state, KeyCommand.Backspace, ctx(widgets = 2))
         assertEquals(Effect.RemoveWidget(1), removed.effect)
         val added = reduce(opened.state, KeyCommand.Insert, ctx(widgets = 2))
-        assertEquals(Effect.AddWidget, added.effect)
+        assertEquals(Effect.AddWidget(1), added.effect)
         val closed = reduce(opened.state, KeyCommand.EditWidgets, ctx(widgets = 2))
         assertEquals(Page.Home, closed.state.page)
     }
@@ -219,6 +219,72 @@ class NavReducerTest {
         val outcome = reduce(editing, KeyCommand.Type("a"), ctx(widgets = 1))
         assertEquals(Page.Widgets, outcome.state.page)
         assertEquals("", outcome.state.query)
+    }
+
+    @Test
+    fun widgetEditKeysAreK_J_R_X_S_AAndPanelKeys() {
+        val editing = NavState(page = Page.Widgets, widgetSelection = 1)
+        val c = ctx(widgets = 3)
+        assertEquals(Effect.MoveWidget(1, -1), reduce(editing, KeyCommand.Type("k"), c).effect)
+        assertEquals(0, reduce(editing, KeyCommand.Type("k"), c).state.widgetSelection)
+        assertEquals(Effect.MoveWidget(1, -1), reduce(editing, KeyCommand.Type("u"), c).effect)
+        assertEquals(Effect.MoveWidget(1, 1), reduce(editing, KeyCommand.Type("J"), c).effect)
+        assertEquals(Effect.MoveWidget(1, 1), reduce(editing, KeyCommand.Type("d"), c).effect)
+        assertEquals(Effect.ReplaceWidget(1), reduce(editing, KeyCommand.Type("r"), c).effect)
+        assertEquals(Effect.RemoveWidget(1), reduce(editing, KeyCommand.Type("x"), c).effect)
+        assertEquals(Effect.ResizeWidget(1), reduce(editing, KeyCommand.Type("s"), c).effect)
+        assertEquals(Effect.AddWidget(2), reduce(editing, KeyCommand.Type("a"), c).effect)
+        assertEquals(Effect.AddWidget(0), reduce(editing, KeyCommand.Type("t"), c).effect)
+        assertEquals(Effect.AddWidget(-1), reduce(editing, KeyCommand.Type("b"), c).effect)
+        assertEquals(HomePanel.Feed, reduce(editing, KeyCommand.Type("1"), c).state.panel)
+        assertEquals(HomePanel.Apps, reduce(editing, KeyCommand.PanelNext, c).state.panel)
+    }
+
+    @Test
+    fun widgetEditKeysDoNothingOnAnEmptyPanelExceptAdd() {
+        val editing = NavState(page = Page.Widgets)
+        val c = ctx(widgets = 0)
+        assertEquals(Effect.None, reduce(editing, KeyCommand.Type("r"), c).effect)
+        assertEquals(Effect.None, reduce(editing, KeyCommand.Type("x"), c).effect)
+        assertEquals(Effect.None, reduce(editing, KeyCommand.Type("k"), c).effect)
+        assertEquals(Effect.AddWidget(0), reduce(editing, KeyCommand.Type("a"), c).effect)
+        assertEquals(Effect.AddWidget(0), reduce(editing, KeyCommand.Insert, c).effect)
+    }
+
+    @Test
+    fun movingAtTheEndsKeepsTheSelection() {
+        val top = reduce(NavState(page = Page.Widgets, widgetSelection = 0), KeyCommand.Type("k"), ctx(widgets = 3))
+        assertEquals(0, top.state.widgetSelection)
+        val bottom = reduce(NavState(page = Page.Widgets, widgetSelection = 2), KeyCommand.Type("j"), ctx(widgets = 3))
+        assertEquals(2, bottom.state.widgetSelection)
+    }
+
+    @Test
+    fun pickerArrowsChooseThePositionAndBracketsTheDeck() {
+        val picker = NavState(page = Page.WidgetPicker, pickerInsert = -1)
+        val c = ctx(widgets = 3)
+        val up = reduce(picker, KeyCommand.Left, c).state
+        assertEquals(2, up.pickerInsert)
+        assertEquals(0, reduce(up.copy(pickerInsert = 0), KeyCommand.Left, c).state.pickerInsert)
+        assertEquals(3, reduce(up, KeyCommand.Right, c).state.pickerInsert)
+        assertEquals(3, reduce(up.copy(pickerInsert = 3), KeyCommand.Right, c).state.pickerInsert)
+        val panel = reduce(picker.copy(pickerInsert = 1), KeyCommand.PanelNext, c).state
+        assertEquals(HomePanel.Apps, panel.panel)
+        assertEquals(-1, panel.pickerInsert)
+        assertEquals(3, NavReducer.insertPosition(-1, 3))
+        assertEquals(1, NavReducer.insertPosition(1, 3))
+        assertEquals(3, NavReducer.insertPosition(9, 3))
+    }
+
+    @Test
+    fun whileReplacingThePositionAndPanelStayPut() {
+        val picker = NavState(page = Page.WidgetPicker, pickerReplace = 1)
+        val c = ctx(widgets = 3)
+        assertEquals(picker, reduce(picker, KeyCommand.Left, c).state)
+        assertEquals(picker, reduce(picker, KeyCommand.PanelNext, c).state)
+        val cancelled = reduce(picker, KeyCommand.Back, c).state
+        assertEquals(Page.Widgets, cancelled.page)
+        assertEquals(-1, cancelled.pickerReplace)
     }
 
     @Test

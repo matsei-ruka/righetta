@@ -10,6 +10,7 @@ import dev.ruka.keyline.domain.widget.WidgetChoice
 import dev.ruka.keyline.domain.widget.WidgetKind
 import dev.ruka.keyline.domain.widget.WidgetLayout
 import dev.ruka.keyline.domain.widget.WidgetProviders
+import dev.ruka.keyline.domain.widget.WidgetSizes
 import dev.ruka.keyline.domain.widget.WidgetSpan
 
 sealed interface AllocateResult {
@@ -20,16 +21,19 @@ sealed interface AllocateResult {
 }
 
 /** Binds standard app widgets and keeps a host alive for the home screen. */
-class WidgetController(context: Context) {
+open class WidgetController(context: Context) {
     private val appContext = context.applicationContext
     private val manager = AppWidgetManager.getInstance(appContext)
-    val host: KeylineAppWidgetHost = KeylineAppWidgetHost(appContext)
+    open val host: KeylineAppWidgetHost = KeylineAppWidgetHost(appContext)
+
+    /** Thumbnails for the picker, cached per provider. */
+    open val previews: WidgetPreviewLoader by lazy { SystemWidgetPreviews(appContext, manager) }
 
     /**
      * Every widget the system offers, one pass per provider. A provider whose label cannot be
      * read is still listed under its class name; one bad provider never empties the picker.
      */
-    fun providers(): List<WidgetChoice> {
+    open fun providers(): List<WidgetChoice> {
         val pm = appContext.packageManager
         val installed = try {
             manager.installedProviders
@@ -49,6 +53,8 @@ class WidgetController(context: Context) {
                     label = label,
                     appLabel = appLabel,
                     homeScreen = (info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0,
+                    cols = WidgetSizes.cells(dp(info.minWidth), targetCells(info, horizontal = true)),
+                    rows = WidgetSizes.cells(dp(info.minHeight), targetCells(info, horizontal = false)),
                 )
             } catch (_: Throwable) {
                 null
@@ -56,7 +62,16 @@ class WidgetController(context: Context) {
         }
     }
 
-    fun allocate(providerFlat: String): AllocateResult {
+    private fun dp(px: Int): Int = (px / appContext.resources.displayMetrics.density).toInt()
+
+    private fun targetCells(info: AppWidgetProviderInfo, horizontal: Boolean): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            if (horizontal) info.targetCellWidth else info.targetCellHeight
+        } else {
+            0
+        }
+
+    open fun allocate(providerFlat: String): AllocateResult {
         val component = ComponentName.unflattenFromString(providerFlat) ?: return AllocateResult.Failed
         val id = host.allocateAppWidgetId()
         val bound = try {
@@ -74,7 +89,7 @@ class WidgetController(context: Context) {
         return finishBind(id)
     }
 
-    fun finishBind(appWidgetId: Int): AllocateResult {
+    open fun finishBind(appWidgetId: Int): AllocateResult {
         val info = manager.getAppWidgetInfo(appWidgetId)
         if (info == null) {
             host.deleteAppWidgetId(appWidgetId)
@@ -88,11 +103,11 @@ class WidgetController(context: Context) {
         return AllocateResult.Ready(appWidgetId, info.provider.flattenToString())
     }
 
-    fun delete(appWidgetId: Int) {
+    open fun delete(appWidgetId: Int) {
         if (appWidgetId >= 0) host.deleteAppWidgetId(appWidgetId)
     }
 
-    fun applySpan(appWidgetId: Int, span: WidgetSpan) {
+    open fun applySpan(appWidgetId: Int, span: WidgetSpan) {
         if (appWidgetId < 0) return
         val height = span.cells * 64
         val options = Bundle().apply {

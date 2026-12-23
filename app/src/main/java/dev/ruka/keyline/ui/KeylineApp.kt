@@ -63,7 +63,10 @@ import dev.ruka.keyline.ui.theme.LookBundle
 import dev.ruka.keyline.ui.theme.colorsFrom
 import dev.ruka.keyline.ui.theme.keylineText
 import dev.ruka.keyline.ui.widget.HostedWidget
+import dev.ruka.keyline.ui.widget.LocalWidgetPreviews
+import dev.ruka.keyline.ui.widget.WidgetEditorPane
 import dev.ruka.keyline.ui.widget.WidgetPickerPane
+import dev.ruka.keyline.widget.WidgetPreviewLoader
 import dev.ruka.keyline.widget.KeylineAppWidgetHost
 
 @Composable
@@ -71,6 +74,7 @@ fun KeylineApp(
     state: LauncherUiState,
     actions: LauncherActions,
     widgetHost: KeylineAppWidgetHost,
+    widgetPreviews: WidgetPreviewLoader? = null,
 ) {
     val look = remember(state.preferences) { ThemePresets.resolve(state.preferences) }
     val colors = remember(look) { colorsFrom(look.palette) }
@@ -126,16 +130,14 @@ fun KeylineApp(
                             captureKeys = state.updateOffer == null,
                             hostedWidget = { HostedWidget(it, widgetHost) },
                         )
-                        Page.Widgets -> HomePane(
+                        Page.Widgets -> WidgetEditorPane(
                             state,
                             actions,
-                            editing = true,
                             hostedWidget = { HostedWidget(it, widgetHost) },
-                            onMenu = publishMenu,
-                            captureKeys = state.updateOffer == null,
-                            deck = state.preferences.deck(state.nav.panel),
                         )
-                        Page.WidgetPicker -> WidgetPickerPane(state, actions)
+                        Page.WidgetPicker -> CompositionLocalProvider(LocalWidgetPreviews provides widgetPreviews) {
+                            WidgetPickerPane(state, actions)
+                        }
                         Page.Apps -> AppsPane(state, actions)
                         Page.Settings -> SettingsPane(state, actions)
                         Page.Gestures -> GesturesPane(state, actions)

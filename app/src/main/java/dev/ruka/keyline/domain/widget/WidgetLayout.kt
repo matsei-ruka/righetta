@@ -45,7 +45,26 @@ data class WidgetChoice(
     val label: String,
     val kind: WidgetKind,
     val provider: String,
-)
+    /** Widget name without the app, for the picker card title. */
+    val name: String = label,
+    /** App that owns the widget; empty for Righetta's own. */
+    val app: String = "",
+    /** Launcher cells the widget asks for; 0 when the provider does not say. */
+    val cols: Int = 0,
+    val rows: Int = 0,
+) {
+    /** "4×2" when the size is known, otherwise empty. */
+    val sizeLabel: String get() = if (cols > 0 && rows > 0) "$cols×$rows" else ""
+}
+
+/** Turns the dp sizes a provider reports into launcher cells. */
+object WidgetSizes {
+    fun cells(minDp: Int, targetCells: Int = 0): Int {
+        if (targetCells > 0) return targetCells.coerceAtMost(8)
+        if (minDp <= 0) return 0
+        return ((minDp + 30) / 70).coerceIn(1, 8)
+    }
+}
 
 object WidgetLayout {
     const val UNBOUND = -1
@@ -112,16 +131,30 @@ object WidgetLayout {
         }
     }
 
-    fun append(widgets: List<PlacedWidget>, widget: PlacedWidget): List<PlacedWidget> {
+    fun append(widgets: List<PlacedWidget>, widget: PlacedWidget): List<PlacedWidget> =
+        insert(widgets, widgets.size, widget)
+
+    /** Puts [widget] at [index] (clamped to the list). Returns the list untouched when it would be a duplicate. */
+    fun insert(widgets: List<PlacedWidget>, index: Int, widget: PlacedWidget): List<PlacedWidget> {
         if (widgets.any { it.slotId == widget.slotId }) return widgets
         if (widget.kind != WidgetKind.App && widgets.any { it.kind == widget.kind }) return widgets
-        return widgets + widget
+        val at = index.coerceIn(0, widgets.size)
+        return widgets.toMutableList().also { it.add(at, widget) }
+    }
+
+    /** Swaps the widget at [index] for [widget], in the same position. Untouched when it would duplicate another. */
+    fun replace(widgets: List<PlacedWidget>, index: Int, widget: PlacedWidget): List<PlacedWidget> {
+        if (index !in widgets.indices) return widgets
+        val others = widgets.filterIndexed { i, _ -> i != index }
+        if (others.any { it.slotId == widget.slotId }) return widgets
+        if (widget.kind != WidgetKind.App && others.any { it.kind == widget.kind }) return widgets
+        return widgets.mapIndexed { i, old -> if (i == index) widget else old }
     }
 
     fun catalog(installed: List<WidgetChoice>): List<WidgetChoice> {
         val builtins = listOf(
-            WidgetChoice("builtin:clock", "Righetta Clock", WidgetKind.Clock, CLOCK_PROVIDER),
-            WidgetChoice("builtin:calendar", "Righetta Calendar", WidgetKind.Calendar, CALENDAR_PROVIDER),
+            WidgetChoice("builtin:clock", "Righetta Clock", WidgetKind.Clock, CLOCK_PROVIDER, name = "Clock", app = "Righetta", cols = 4, rows = 2),
+            WidgetChoice("builtin:calendar", "Righetta Calendar", WidgetKind.Calendar, CALENDAR_PROVIDER, name = "Calendar", app = "Righetta", cols = 4, rows = 1),
         )
         val rest = installed
             .filter { it.kind == WidgetKind.App && it.provider != CLOCK_PROVIDER && it.provider != CALENDAR_PROVIDER }

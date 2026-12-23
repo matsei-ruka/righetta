@@ -79,6 +79,7 @@ class LauncherViewModel(
     val requests: SharedFlow<HostRequest> = _requests.asSharedFlow()
 
     val widgetHost get() = widgets.host
+    val widgetPreviews get() = widgets.previews
 
     private var visibleApps: List<AppRecord> = emptyList()
     private var keyOverlay: ((KeyCommand) -> Boolean)? = null
@@ -402,18 +403,8 @@ class LauncherViewModel(
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
                 viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
             }
-            Effect.AddWidget -> {
-                // Load the providers first, then build the picker from the state that holds them.
-                // Copying the older `current` here used to wipe the list, so even Righetta's own
-                // Clock and Calendar rows were missing and the picker said "No matching apps".
-                refreshProviders()
-                _state.value = recompute(
-                    _state.value.copy(
-                        nav = outcome.state.copy(page = Page.WidgetPicker, pickerQuery = "", pickerSelection = 0),
-                        notice = null,
-                    ),
-                )
-            }
+            is Effect.ReplaceWidget -> openPicker(outcome.state, insert = -1, replace = effect.index)
+            is Effect.AddWidget -> openPicker(outcome.state, insert = effect.at, replace = -1)
             is Effect.PickProvider -> pick(current.pickerResults.getOrNull(effect.index))
         }
     }
@@ -509,6 +500,63 @@ class LauncherViewModel(
 
     override fun onWidgetLongClick(index: Int) {
         onWidgetClick(index)
+    }
+
+    private fun openPicker(base: dev.ruka.keyline.domain.nav.NavState, insert: Int, replace: Int) {
+        // Load the providers first, then build the picker from the state that holds them.
+        refreshProviders()
+        widgets.previews.clear()
+        _state.value = recompute(
+            _state.value.copy(
+                nav = base.copy(
+                    page = Page.WidgetPicker,
+                    pickerQuery = "",
+                    pickerSelection = 0,
+                    pickerInsert = insert,
+                    pickerReplace = replace,
+                ),
+                notice = null,
+            ),
+        )
+    }
+
+    // Touch controls go through the same reducer path as the keyboard shortcuts.
+    private fun selectWidget(index: Int) {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = index))
+    }
+
+    override fun onWidgetMove(index: Int, delta: Int) {
+        selectWidget(index)
+        onCommand(KeyCommand.Type(if (delta < 0) "k" else "j"))
+    }
+
+    override fun onWidgetReplace(index: Int) {
+        selectWidget(index)
+        onCommand(KeyCommand.Type("r"))
+    }
+
+    override fun onWidgetRemove(index: Int) {
+        selectWidget(index)
+        onCommand(KeyCommand.Type("x"))
+    }
+
+    override fun onWidgetResize(index: Int) {
+        selectWidget(index)
+        onCommand(KeyCommand.Type("s"))
+    }
+
+    override fun onWidgetAdd(at: Int) {
+        openPicker(_state.value.nav, insert = at, replace = -1)
+    }
+
+    override fun onWidgetPanel(panel: dev.ruka.keyline.domain.nav.HomePanel) {
+        val nav = _state.value.nav
+        if (nav.panel == panel) return
+        _state.value = recompute(_state.value.copy(nav = nav.copy(panel = panel, widgetSelection = 0, pickerInsert = -1)))
+    }
+
+    override fun onPickerPlace(delta: Int) {
+        onCommand(if (delta < 0) KeyCommand.Left else KeyCommand.Right)
     }
 
     override fun onCalendarClick() {
@@ -877,50 +925,68 @@ class LauncherViewModel(
 
     private fun pick(choice: WidgetChoice?) {
         if (choice == null) return
-        val panel = _state.value.nav.panel
-        val current = _state.value.preferences.deck(panel)
+        val nav = _state.value.nav
+        val panel = nav.panel
+        val deck = _state.value.preferences.deck(panel)
+        val replacing = deck.getOrNull(nav.pickerReplace)
+        val insertAt = NavReducer.insertPosition(nav.pickerInsert, deck.size)
         if (choice.kind != WidgetKind.App) {
-            val existing = current.indexOfFirst { it.kind == choice.kind }
+            val existing = deck.indexOfFirst { it.kind == choice.kind }
             if (existing >= 0) {
+                // Clock and Calendar exist once per panel: jump to it instead of adding a twin.
                 _state.value = recompute(
-                    _state.value.copy(nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = existing, pickerQuery = "")),
+                    _state.value.copy(nav = nav.copy(page = Page.Widgets, widgetSelection = existing, pickerQuery = "", pickerReplace = -1, pickerInsert = -1)),
                 )
                 return
             }
-            val placed = PlacedWidget(
-                slotId = WidgetLayout.newId(),
-                kind = choice.kind,
-                provider = choice.provider,
-                span = WidgetSpan.Regular,
-            )
-            val next = WidgetLayout.append(current, placed)
-            _state.value = recompute(
-                _state.value.copy(
-                    nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = next.lastIndex, pickerQuery = ""),
-                    preferences = _state.value.preferences.withDeck(panel, next),
+            place(
+                PendingWidget(
+                    slotId = WidgetLayout.newId(),
+                    kind = choice.kind,
+                    appWidgetId = WidgetLayout.UNBOUND,
+                    provider = choice.provider,
+                    span = replacing?.span ?: WidgetSpan.Regular,
+                    panel = panel,
+                    insertAt = insertAt,
+                    replaceSlotId = replacing?.slotId,
                 ),
             )
-            viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
             return
         }
+        val span = replacing?.span ?: WidgetSpan.Regular
+        fun waiting(id: Int, provider: String) = PendingWidget(
+            slotId = WidgetLayout.newId(),
+            kind = WidgetKind.App,
+            appWidgetId = id,
+            provider = provider,
+            span = span,
+            panel = panel,
+            insertAt = insertAt,
+            replaceSlotId = replacing?.slotId,
+        )
         when (val result = widgets.allocate(choice.provider)) {
-            is AllocateResult.Ready -> commitPending(
-                PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, result.provider, WidgetSpan.Regular),
-            )
+            is AllocateResult.Ready -> place(waiting(result.appWidgetId, result.provider))
             is AllocateResult.NeedsBind -> {
-                pending = PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, choice.provider, WidgetSpan.Regular)
+                pending = waiting(result.appWidgetId, choice.provider)
                 _requests.tryEmit(HostRequest.Bind(result.intent))
             }
             is AllocateResult.NeedsConfigure -> {
-                pending = PendingWidget(WidgetLayout.newId(), WidgetKind.App, result.appWidgetId, choice.provider, WidgetSpan.Regular)
+                pending = waiting(result.appWidgetId, choice.provider)
                 _requests.tryEmit(HostRequest.Configure(result.appWidgetId))
             }
             AllocateResult.Failed -> _state.value = _state.value.copy(notice = Notice.OpenFailed)
         }
     }
 
-    private fun commitPending(waiting: PendingWidget) {
-        widgets.applySpan(waiting.appWidgetId, waiting.span)
+    private fun commitPending(waiting: PendingWidget) = place(waiting)
+
+    /**
+     * Puts a finished widget in its panel: inserted at the chosen position, or swapped into the exact
+     * spot of the one it replaces. The old system widget id is released only now, after the new one
+     * is in the list, so a cancelled bind or configure leaves the old widget untouched.
+     */
+    private fun place(waiting: PendingWidget) {
+        if (waiting.appWidgetId >= 0) widgets.applySpan(waiting.appWidgetId, waiting.span)
         val placed = PlacedWidget(
             slotId = waiting.slotId,
             kind = waiting.kind,
@@ -928,16 +994,36 @@ class LauncherViewModel(
             provider = waiting.provider,
             span = waiting.span,
         )
-        val panel = _state.value.nav.panel
-        val next = WidgetLayout.append(_state.value.preferences.deck(panel), placed)
+        val panel = waiting.panel
+        val deck = _state.value.preferences.deck(panel)
+        val replaceIndex = waiting.replaceSlotId?.let { id -> deck.indexOfFirst { it.slotId == id } }?.takeIf { it >= 0 }
+        val old = replaceIndex?.let { deck[it] }
+        val next = if (replaceIndex != null) {
+            WidgetLayout.replace(deck, replaceIndex, placed)
+        } else {
+            WidgetLayout.insert(deck, waiting.insertAt, placed)
+        }
+        val index = next.indexOfFirst { it.slotId == placed.slotId }
+        if (index < 0) {
+            // Refused (a duplicate built-in): give the unused system id back.
+            if (waiting.kind == WidgetKind.App) widgets.delete(waiting.appWidgetId)
+        }
         _state.value = recompute(
             _state.value.copy(
-                nav = _state.value.nav.copy(page = Page.Widgets, widgetSelection = (next.size - 1).coerceAtLeast(0), pickerQuery = ""),
+                nav = _state.value.nav.copy(
+                    page = Page.Widgets,
+                    panel = panel,
+                    widgetSelection = index.coerceAtLeast(0),
+                    pickerQuery = "",
+                    pickerReplace = -1,
+                    pickerInsert = -1,
+                ),
                 preferences = _state.value.preferences.withDeck(panel, next),
                 notice = null,
             ),
         )
         viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+        if (index >= 0 && old != null && old.kind == WidgetKind.App) widgets.delete(old.appWidgetId)
     }
 
     private fun refreshProviders() {
@@ -1277,6 +1363,9 @@ class LauncherViewModel(
         val appWidgetId: Int,
         val provider: String,
         val span: WidgetSpan,
+        val panel: dev.ruka.keyline.domain.nav.HomePanel,
+        val insertAt: Int,
+        val replaceSlotId: String? = null,
     )
 
     private companion object {

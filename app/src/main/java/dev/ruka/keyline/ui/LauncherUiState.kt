@@ -79,6 +79,13 @@ interface LauncherActions {
     fun onActionClick(index: Int)
     fun onWidgetClick(index: Int)
     fun onWidgetLongClick(index: Int)
+    fun onWidgetMove(index: Int, delta: Int) {}
+    fun onWidgetReplace(index: Int) {}
+    fun onWidgetRemove(index: Int) {}
+    fun onWidgetResize(index: Int) {}
+    fun onWidgetAdd(at: Int) {}
+    fun onWidgetPanel(panel: HomePanel) {}
+    fun onPickerPlace(delta: Int) {}
     fun onCalendarClick()
     fun onEventClick(index: Int)
     fun onPickerClick(index: Int)
