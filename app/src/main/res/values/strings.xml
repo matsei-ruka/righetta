@@ -128,6 +128,7 @@
     <string name="feeds_title">Feeds</string>
     <string name="feed_title">Stories</string>
     <string name="feed_refresh">Refresh</string>
+    <string name="feed_count">Stories · %1$d</string>
     <string name="feed_offline">No stories. The feeds could not be reached. Check the connection, then tap Refresh.</string>
     <string name="feed_empty">The feeds answered but had no stories. Tap Refresh to try again.</string>
     <string name="feed_loading">Loading stories…</string>

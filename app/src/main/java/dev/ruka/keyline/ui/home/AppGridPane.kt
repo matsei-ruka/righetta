@@ -2,6 +2,11 @@ package dev.ruka.keyline.ui.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.LaunchedEffect
+import dev.ruka.keyline.domain.nav.HomePanel
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,16 +53,43 @@ fun AppGridPane(
     previewIcon: ImageBitmap? = null,
 ) {
     val colors = LocalKeylineColors.current
+    val gridState = rememberLazyGridState()
+    val focus = state.nav.gridFocus.coerceIn(0, (state.gridApps.size - 1).coerceAtLeast(0))
+    val keyboardOn = state.nav.panel == HomePanel.Apps && state.gridApps.isNotEmpty()
+    // Scroll the grid so the tile the keyboard is on never leaves the screen.
+    LaunchedEffect(focus, keyboardOn, gridState.layoutInfo.totalItemsCount) {
+        val info = gridState.layoutInfo
+        if (keyboardOn && info.visibleItemsInfo.isNotEmpty()) {
+            val tile = info.visibleItemsInfo.firstOrNull { it.index == focus }
+            when {
+                tile == null || tile.offset.y < info.viewportStartOffset -> gridState.animateScrollToItem(focus)
+                tile.offset.y + tile.size.height > info.viewportEndOffset ->
+                    gridState.animateScrollBy((tile.offset.y + tile.size.height - info.viewportEndOffset).toFloat())
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(4),
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(state.gridApps, key = { _, app -> app.key }) { index, app ->
+                val focused = keyboardOn && index == focus
                 Column(
                     Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .then(
+                            if (focused) {
+                                Modifier
+                                    .background(colors.accent.copy(alpha = 0.12f))
+                                    .border(1.dp, colors.accent.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                            } else {
+                                Modifier
+                            },
+                        )
                         .combinedClickable(
                             onClick = { actions.onGridClick(index) },
                             onLongClick = { actions.onGridLongClick(index) },

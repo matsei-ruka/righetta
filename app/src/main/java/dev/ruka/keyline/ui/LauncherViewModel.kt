@@ -237,6 +237,11 @@ class LauncherViewModel(
             Effect.ShowActions -> showActions(current, outcome.state)
             is Effect.LaunchPin -> launchAndGoHome(current.homeApps.getOrNull(effect.index))
             is Effect.LaunchResult -> openSearchRow(effect.index)
+            is Effect.OpenStory -> {
+                _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                current.articles.getOrNull(effect.index)?.let { openArticle(it.link) }
+            }
+            is Effect.LaunchGrid -> onGridClick(effect.index)
             is Effect.OpenEvent -> {
                 val event = visibleEvents(current).getOrNull(effect.index)
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null))
@@ -381,7 +386,7 @@ class LauncherViewModel(
                 val panel = current.nav.panel
                 val next = WidgetLayout.move(current.preferences.deck(panel), effect.index, effect.delta)
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
-                viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+                saveDeck(panel, next)
             }
             is Effect.RemoveWidget -> {
                 val panel = current.nav.panel
@@ -389,7 +394,7 @@ class LauncherViewModel(
                 val next = WidgetLayout.remove(current.preferences.deck(panel), effect.index)
                 if (removed != null && removed.kind == WidgetKind.App) widgets.delete(removed.appWidgetId)
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
-                viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+                saveDeck(panel, next)
             }
             is Effect.ResizeWidget -> {
                 val panel = current.nav.panel
@@ -401,7 +406,7 @@ class LauncherViewModel(
                 val next = WidgetLayout.resize(current.preferences.deck(panel), effect.index)
                 next.getOrNull(effect.index)?.let { widgets.applySpan(it.appWidgetId, it.span) }
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null, preferences = current.preferences.withDeck(panel, next)))
-                viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+                saveDeck(panel, next)
             }
             is Effect.ReplaceWidget -> openPicker(outcome.state, insert = -1, replace = effect.index)
             is Effect.AddWidget -> openPicker(outcome.state, insert = effect.at, replace = -1)
@@ -499,6 +504,7 @@ class LauncherViewModel(
     }
 
     override fun onWidgetLongClick(index: Int) {
+        // Hold a widget on the home panel to edit it, with that widget already selected.
         onWidgetClick(index)
     }
 
@@ -1022,7 +1028,7 @@ class LauncherViewModel(
                 notice = null,
             ),
         )
-        viewModelScope.launch { preferencesRepository.saveDeck(panel, next, seeded = true) }
+        saveDeck(panel, next)
         if (index >= 0 && old != null && old.kind == WidgetKind.App) widgets.delete(old.appWidgetId)
     }
 
@@ -1163,6 +1169,20 @@ class LauncherViewModel(
         }
     }
 
+    /** Deck saves still in flight; while one is, a store emission can be older than what is on screen. */
+    private var decksSaving = 0
+
+    private fun saveDeck(panel: dev.ruka.keyline.domain.nav.HomePanel, next: List<dev.ruka.keyline.domain.widget.PlacedWidget>) {
+        decksSaving++
+        viewModelScope.launch {
+            try {
+                preferencesRepository.saveDeck(panel, next, seeded = true)
+            } finally {
+                decksSaving--
+            }
+        }
+    }
+
     private fun persist(current: LauncherUiState, nav: NavState, block: suspend () -> Unit) {
         _state.value = recompute(current.copy(nav = nav, notice = null))
         viewModelScope.launch {
@@ -1176,7 +1196,15 @@ class LauncherViewModel(
         }
     }
 
-    private fun publish(snapshot: AppsSnapshot, prefs: UserPreferences) {
+    private fun publish(snapshot: AppsSnapshot, storePrefs: UserPreferences) {
+        // Quick widget moves save one after another. An earlier save's echo must not put an older
+        // order back on screen, so the decks on screen win until every save has landed.
+        val prefs = if (decksSaving > 0) {
+            val onScreen = _state.value.preferences
+            storePrefs.copy(widgets = onScreen.widgets, feedWidgets = onScreen.feedWidgets, appsWidgets = onScreen.appsWidgets)
+        } else {
+            storePrefs
+        }
         when (snapshot) {
             AppsSnapshot.Failed -> _state.value = _state.value.copy(loading = false, loadFailed = true)
             is AppsSnapshot.Ready -> {
@@ -1253,6 +1281,8 @@ class LauncherViewModel(
         val pickerResults = filterProviders(state.nav.pickerQuery, state.providers)
         val nav = state.nav.copy(
             pinSelection = state.nav.pinSelection.clamp(homeApps.size),
+            feedFocus = state.nav.feedFocus.clamp(state.articles.size),
+            gridFocus = state.nav.gridFocus.clamp(homeGrid.grid.size),
             listSelection = state.nav.listSelection.clamp(rowCount),
             hiddenSelection = state.nav.hiddenSelection.clamp(state.hidden.size),
             settingsRow = state.nav.settingsRow.clamp(SettingsRows.COUNT),
@@ -1334,6 +1364,8 @@ class LauncherViewModel(
         customFeedCount = preferences.feedUrls.size,
         pickerCount = pickerResults.size,
         eventCount = visibleEvents(this).size,
+        storyCount = articles.size,
+        gridCount = gridApps.size,
     )
 
     private fun visibleEvents(state: LauncherUiState): List<dev.ruka.keyline.domain.home.CalendarEvent> {

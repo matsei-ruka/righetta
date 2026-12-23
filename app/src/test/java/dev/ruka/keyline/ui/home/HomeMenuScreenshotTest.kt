@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.home
 
+import dev.ruka.keyline.ui.captureStableBitmap
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -52,11 +53,8 @@ class HomeMenuScreenshotTest {
             }
         }
         rule.waitForIdle()
-        val image = rule.onRoot().captureToImage()
-        val pixels = IntArray(image.width * image.height)
-        image.readPixels(pixels)
-        val bitmap = Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
-        val file = File("/opt/cursor/artifacts/righetta-menu-$name.png")
+        val bitmap = rule.captureStableBitmap()
+        val file = dev.ruka.keyline.ui.ShotFiles.file("righetta-menu-$name.png")
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import dev.ruka.keyline.domain.nav.HomePanel
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -60,10 +64,27 @@ fun FeedPane(
 ) {
     val colors = LocalKeylineColors.current
     val listState = rememberLazyListState()
+    val focus = state.nav.feedFocus.coerceIn(0, (state.articles.size - 1).coerceAtLeast(0))
+    val keyboardOn = state.nav.panel == HomePanel.Feed && state.articles.isNotEmpty()
+    // Keep the story the keyboard is on in view.
+    LaunchedEffect(focus, keyboardOn, listState.layoutInfo.totalItemsCount) {
+        val info = listState.layoutInfo
+        if (keyboardOn && info.visibleItemsInfo.isNotEmpty()) {
+            val item = info.visibleItemsInfo.firstOrNull { it.index == focus }
+            when {
+                item == null || item.offset < info.viewportStartOffset -> listState.animateScrollToItem(focus)
+                item.offset + item.size > info.viewportEndOffset ->
+                    listState.animateScrollBy((item.offset + item.size - info.viewportEndOffset).toFloat())
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         WidgetStrip(state.preferences.feedWidgets, hostedWidget)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText(stringResource(R.string.feed_title), style = keylineText(colors.tertiary, 12.sp))
+            BasicText(
+                text = if (state.articles.isEmpty()) stringResource(R.string.feed_title) else stringResource(R.string.feed_count, state.articles.size),
+                style = keylineText(colors.tertiary, 12.sp),
+            )
             BasicText(
                 text = stringResource(if (state.newsLoading) R.string.feed_loading_short else R.string.feed_refresh),
                 modifier = Modifier.clickable(enabled = !state.newsLoading) { actions.refreshNews(force = true) },
@@ -88,11 +109,22 @@ fun FeedPane(
         LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(state.articles, key = { _, article -> article.link }) { index, article ->
                 val hero = index < 2
+                val focused = keyboardOn && index == focus
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (focused) {
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.accent.copy(alpha = 0.10f))
+                                    .border(1.dp, colors.accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clickable { actions.openArticle(article.link) }
-                        .padding(vertical = if (hero) 12.dp else 8.dp),
+                        .padding(horizontal = if (focused) 6.dp else 0.dp, vertical = if (hero) 12.dp else 8.dp),
                 ) {
                     if (hero) {
                         StoryPicture(article, 320.dp, 168.dp, fillWidth = true)
@@ -118,12 +150,26 @@ fun FeedPane(
                     }
                     Spacer(Modifier.height(4.dp))
                     val whenText = article.ago(System.currentTimeMillis())
-                    BasicText(
-                        text = if (whenText.isEmpty()) article.source else article.source + "  ·  " + whenText,
-                        style = keylineText(colors.tertiary, 12.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(
+                            text = article.source.uppercase(),
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(colors.accent.copy(alpha = 0.16f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                            style = keylineText(colors.accent, 10.sp, FontWeight.Medium),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (whenText.isNotEmpty()) {
+                            BasicText(
+                                text = "  ·  " + if (whenText == "now") "just now" else "$whenText ago",
+                                style = keylineText(colors.tertiary, 12.sp),
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
         }

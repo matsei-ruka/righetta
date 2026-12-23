@@ -296,6 +296,69 @@ class NavReducerTest {
         assertEquals(state, reduce(state, KeyCommand.Unhandled).state)
     }
 
+    @Test
+    fun storiesPanelArrowsMoveTheStoryFocusAndEnterOpensIt() {
+        val feed = NavState(panel = HomePanel.Feed)
+        val ctx = ctx().copy(storyCount = 3)
+        val down = reduce(feed, KeyCommand.Down, ctx)
+        assertEquals(1, down.state.feedFocus)
+        assertEquals(0, down.state.pinSelection)
+        val last = reduce(down.state.copy(feedFocus = 2), KeyCommand.Down, ctx)
+        assertEquals(2, last.state.feedFocus)
+        assertEquals(0, reduce(feed, KeyCommand.Up, ctx).state.feedFocus)
+        assertEquals(Effect.OpenStory(1), reduce(down.state, KeyCommand.Confirm, ctx).effect)
+    }
+
+    @Test
+    fun storiesPanelEnterDoesNothingWithoutStoriesAndNeverLaunchesAPin() {
+        val outcome = reduce(NavState(panel = HomePanel.Feed), KeyCommand.Confirm, ctx(pins = 3).copy(storyCount = 0))
+        assertEquals(Effect.None, outcome.effect)
+        val withStories = reduce(NavState(panel = HomePanel.Feed), KeyCommand.Confirm, ctx(pins = 3).copy(storyCount = 2))
+        assertEquals(Effect.OpenStory(0), withStories.effect)
+    }
+
+    @Test
+    fun appsPanelArrowsWalkTheGridAndEnterLaunchesTheTile() {
+        val apps = NavState(panel = HomePanel.Apps)
+        val ctx = ctx().copy(gridCount = 10)
+        val right = reduce(apps, KeyCommand.Right, ctx).state
+        assertEquals(1, right.gridFocus)
+        val down = reduce(right, KeyCommand.Down, ctx).state
+        assertEquals(5, down.gridFocus)
+        assertEquals(4, reduce(down, KeyCommand.Left, ctx).state.gridFocus)
+        assertEquals(1, reduce(down, KeyCommand.Up, ctx).state.gridFocus)
+        assertEquals(Effect.LaunchGrid(5), reduce(down, KeyCommand.Confirm, ctx).effect)
+        assertEquals(Page.Home, right.page)
+    }
+
+    @Test
+    fun appsPanelStopsAtTheEdgesAndDropsToAShortLastRow() {
+        val ctx = ctx().copy(gridCount = 10)
+        assertEquals(0, reduce(NavState(panel = HomePanel.Apps), KeyCommand.Left, ctx).state.gridFocus)
+        assertEquals(0, reduce(NavState(panel = HomePanel.Apps), KeyCommand.Up, ctx).state.gridFocus)
+        assertEquals(9, reduce(NavState(panel = HomePanel.Apps, gridFocus = 9), KeyCommand.Right, ctx).state.gridFocus)
+        // Tile 7 has no tile below it, but the last row is shorter, so Down lands on the final tile.
+        assertEquals(9, reduce(NavState(panel = HomePanel.Apps, gridFocus = 7), KeyCommand.Down, ctx).state.gridFocus)
+        assertEquals(9, reduce(NavState(panel = HomePanel.Apps, gridFocus = 9), KeyCommand.Down, ctx).state.gridFocus)
+    }
+
+    @Test
+    fun centrePanelKeepsItsPinKeys() {
+        val ctx = ctx(pins = 3).copy(storyCount = 5, gridCount = 5)
+        assertEquals(1, reduce(NavState(), KeyCommand.Down, ctx).state.pinSelection)
+        assertEquals(Effect.LaunchPin(0), reduce(NavState(), KeyCommand.Confirm, ctx).effect)
+        assertEquals(Effect.ShowActions, reduce(NavState(), KeyCommand.Right, ctx).effect)
+    }
+
+    @Test
+    fun typingFromTheStoriesOrAppsPanelStillStartsSearch() {
+        listOf(HomePanel.Feed, HomePanel.Apps).forEach { panel ->
+            val outcome = reduce(NavState(panel = panel), KeyCommand.Type("r"), ctx().copy(storyCount = 3, gridCount = 3))
+            assertEquals(Page.Apps, outcome.state.page)
+            assertEquals("r", outcome.state.query)
+        }
+    }
+
     private fun reduce(
         state: NavState,
         command: KeyCommand,

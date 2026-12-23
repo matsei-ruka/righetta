@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.home
 
+import dev.ruka.keyline.ui.captureStableBitmap
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -70,7 +71,7 @@ class PanelScreenshotTest {
         content: @androidx.compose.runtime.Composable (ThemeMode) -> Unit,
     ) {
         val colors = keylineColors(Accent.Amber, theme)
-        val file = File("/opt/cursor/artifacts/keyline-$name-${theme.name.lowercase()}.png")
+        val file = dev.ruka.keyline.ui.ShotFiles.file("keyline-$name-${theme.name.lowercase()}.png")
         rule.setContent {
             val base = LocalDensity.current
             val system = if (large) 1.3f else base.fontScale
@@ -88,7 +89,7 @@ class PanelScreenshotTest {
             }
         }
         rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().toBitmap()
+        val bitmap = rule.captureStableBitmap()
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

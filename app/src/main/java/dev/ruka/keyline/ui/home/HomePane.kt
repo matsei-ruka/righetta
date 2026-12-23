@@ -47,6 +47,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -474,9 +476,27 @@ internal fun WidgetCard(
 ) {
     val colors = LocalKeylineColors.current
     val frame = if (selected) Modifier.border(1.dp, colors.accent) else Modifier
+    val interaction = remember { MutableInteractionSource() }
+    val haptics = LocalHapticFeedback.current
+    val holdToEdit = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onLongClick()
+    }
     val touch = when {
         editing -> Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
-        widget.kind == WidgetKind.Calendar && !calendarGranted -> Modifier.clickable(onClick = onClick)
+        widget.kind == WidgetKind.Calendar && !calendarGranted -> Modifier.combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = holdToEdit,
+        )
+        // Hold the clock or the calendar to edit widgets, starting on that one.
+        widget.kind != WidgetKind.App -> Modifier.combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = {},
+            onLongClick = holdToEdit,
+        )
         else -> Modifier
     }
     Column(
@@ -491,6 +511,7 @@ internal fun WidgetCard(
                 onTimeClick = onTimeClick,
                 onDateClick = onDateClick,
                 onSwipeDown = onSwipeDown,
+                onLongPress = holdToEdit,
             )
             WidgetKind.Calendar -> CalendarFace(
                 events = events,
@@ -498,6 +519,7 @@ internal fun WidgetCard(
                 span = widget.span,
                 selectedIndex = eventFocus,
                 onEventClick = onEventClick,
+                onLongPress = holdToEdit,
             )
             WidgetKind.App -> hostedWidget(widget)
         }
@@ -535,6 +557,7 @@ fun ClockFace(
     onTimeClick: (() -> Unit)? = null,
     onDateClick: (() -> Unit)? = null,
     onSwipeDown: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val colors = LocalKeylineColors.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -576,7 +599,13 @@ fun ClockFace(
             text = now.format(timeFormatter),
             modifier = Modifier
                 .semantics { heading() }
-                .then(if (openTime != null) Modifier.clickable { openTime() } else Modifier),
+                .then(
+                    if (openTime != null || onLongPress != null) {
+                        Modifier.combinedClickable(onClick = { openTime?.invoke() }, onLongClick = onLongPress)
+                    } else {
+                        Modifier
+                    },
+                ),
             style = keylineText(
                 colors.foreground,
                 (timeSize.value * LocalLook.current.look.clockScale).sp,
@@ -593,7 +622,11 @@ fun ClockFace(
             Spacer(Modifier.height(2.dp))
             BasicText(
                 text = now.format(dateFormatter).uppercase(),
-                modifier = if (openDate != null) Modifier.clickable { openDate() } else Modifier,
+                modifier = if (openDate != null || onLongPress != null) {
+                    Modifier.combinedClickable(onClick = { openDate?.invoke() }, onLongClick = onLongPress)
+                } else {
+                    Modifier
+                },
                 style = keylineText(colors.tertiary, 12.sp).copy(
                     letterSpacing = 0.8.sp,
                     lineHeight = 16.sp,
@@ -612,6 +645,7 @@ fun CalendarFace(
     span: WidgetSpan = WidgetSpan.Regular,
     selectedIndex: Int = -1,
     onEventClick: (Int) -> Unit = {},
+    onLongPress: (() -> Unit)? = null,
 ) {
     val colors = LocalKeylineColors.current
     val zone = remember { ZoneId.systemDefault() }
@@ -637,7 +671,7 @@ fun CalendarFace(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { onEventClick(index) },
+                    .combinedClickable(onClick = { onEventClick(index) }, onLongClick = onLongPress),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(

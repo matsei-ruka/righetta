@@ -21,7 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,7 +59,6 @@ import dev.ruka.keyline.ui.theme.keylineText
 
 @Composable
 fun ThemePickerPane(state: LauncherUiState, actions: LauncherActions) {
-    val colors = LocalKeylineColors.current
     val presets = ThemePreset.entries
     val pager = rememberPagerState(initialPage = state.nav.themeIndex.coerceIn(0, presets.lastIndex)) { presets.size }
     LaunchedEffect(state.nav.themeIndex) {
@@ -67,17 +68,30 @@ fun ThemePickerPane(state: LauncherUiState, actions: LauncherActions) {
     LaunchedEffect(pager.settledPage) {
         if (pager.settledPage != state.nav.themeIndex) actions.onThemeFocused(pager.settledPage)
     }
+    // The controls below take the colors of the theme in focus, so the next theme is felt before it is applied.
+    val focusIndex = state.nav.themeIndex.coerceIn(0, presets.lastIndex)
+    val focusPreset = presets[focusIndex]
+    val focusColors = remember(focusPreset, state.preferences.themePreset) {
+        colorsFrom(ThemePresets.resolve(themePreviewPrefs(state.preferences, focusPreset)).palette)
+    }
+    val active = state.preferences.themePreset == focusPreset.name
+    val colors = LocalKeylineColors.current
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 text = "←",
                 modifier = Modifier.clickable { actions.showSettings() }.padding(8.dp),
-                style = keylineText(colors.foreground, 28.sp),
+                style = keylineText(colors.foreground, 24.sp),
             )
             BasicText(
                 text = "Themes",
-                modifier = Modifier.padding(start = 8.dp),
-                style = keylineText(colors.foreground, 28.sp, FontWeight.Medium),
+                modifier = Modifier.padding(start = 8.dp).weight(1f),
+                style = keylineText(colors.foreground, 24.sp, FontWeight.Medium),
+            )
+            BasicText(
+                text = "${focusIndex + 1} / ${presets.size}",
+                modifier = Modifier.padding(end = 8.dp),
+                style = keylineText(colors.tertiary, 14.sp),
             )
         }
         HorizontalPager(
@@ -88,37 +102,63 @@ fun ThemePickerPane(state: LauncherUiState, actions: LauncherActions) {
         ) { page ->
             ThemeCard(state, presets[page], selected = page == pager.currentPage)
         }
-        val applyColor = if (state.nav.themeCustomFocus) colors.secondary else colors.background
+        PagerDots(count = presets.size, current = focusIndex, accent = focusColors.accent, idle = colors.hairline)
+        val applyText = if (state.nav.themeCustomFocus) focusColors.secondary else focusColors.background
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .height(56.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(colors.accent)
+                .padding(top = 4.dp, bottom = 2.dp)
+                .height(46.dp)
+                .clip(RoundedCornerShape(23.dp))
+                .background(focusColors.accent)
                 .clickable { actions.applyTheme(pager.currentPage) },
             contentAlignment = Alignment.Center,
         ) {
-            BasicText("Apply theme", style = keylineText(applyColor, 18.sp, FontWeight.Medium))
+            BasicText(
+                if (active) "Active · tap to reset tweaks" else "Apply ${focusPreset.label()}",
+                style = keylineText(applyText, 17.sp, FontWeight.Medium),
+                maxLines = 1,
+            )
         }
         BasicText(
             text = "Customize",
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .clickable { actions.showThemeCustom() }
-                .padding(8.dp),
+                .padding(4.dp),
             style = keylineText(
                 if (state.nav.themeCustomFocus) colors.accent else colors.secondary,
-                16.sp,
+                15.sp,
             ),
         )
     }
 }
 
 @Composable
-private fun ThemeCard(state: LauncherUiState, preset: ThemePreset, selected: Boolean) {
+private fun PagerDots(count: Int, current: Int, accent: androidx.compose.ui.graphics.Color, idle: androidx.compose.ui.graphics.Color) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { index ->
+            val on = index == current
+            Box(
+                Modifier
+                    .padding(horizontal = 3.dp)
+                    .width(if (on) 16.dp else 6.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (on) accent else idle),
+            )
+        }
+    }
+}
+
+/** A preset as it looks with no personal tweaks, which is what applying it gives. */
+internal fun themePreviewPrefs(prefs: UserPreferences, preset: ThemePreset): UserPreferences {
     val spec = ThemePresets.spec(preset)
-    val previewPrefs = state.preferences.copy(
+    return prefs.copy(
         themePreset = preset.name,
         iconStyle = "",
         clockFont = "",
@@ -133,17 +173,28 @@ private fun ThemeCard(state: LauncherUiState, preset: ThemePreset, selected: Boo
         wallpaper = true,
         showIcons = spec.iconStyle != IconStyle.TextOnly,
     )
-    val look = ThemePresets.resolve(previewPrefs)
+}
+
+@Composable
+private fun ThemeCard(state: LauncherUiState, preset: ThemePreset, selected: Boolean) {
+    val look = ThemePresets.resolve(themePreviewPrefs(state.preferences, preset))
     val bundle = LookBundle(look, AppFonts.family(look.uiFont), AppFonts.family(look.clockFont))
     val colors = colorsFrom(look.palette)
+    val outer = LocalKeylineColors.current
     val density = LocalDensity.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+    val active = state.preferences.themePreset == preset.name
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .width(220.dp)
-                .height(360.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(colors.background),
+                .weight(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .background(colors.background)
+                .border(
+                    if (selected) 2.dp else 1.dp,
+                    if (selected) colors.accent else colors.hairline,
+                    RoundedCornerShape(24.dp),
+                ),
         ) {
             CompositionLocalProvider(
                 LocalKeylineColors provides colors,
@@ -151,7 +202,7 @@ private fun ThemeCard(state: LauncherUiState, preset: ThemePreset, selected: Boo
                 LocalDensity provides Density(density.density, fontScale = density.fontScale * 0.72f),
             ) {
                 HomeWallpaper()
-                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 16.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 14.dp)) {
                     ClockFace()
                     Spacer(Modifier.height(8.dp))
                     val apps = state.homeApps.take(4)
@@ -176,13 +227,40 @@ private fun ThemeCard(state: LauncherUiState, preset: ThemePreset, selected: Boo
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        BasicText(
-            text = preset.label(),
-            style = keylineText(if (selected) colors.accent else LocalKeylineColors.current.foreground, 16.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText(
+                text = preset.label(),
+                style = keylineText(if (selected) colors.accent else outer.foreground, 16.sp, FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (active) {
+                BasicText(
+                    text = "ACTIVE",
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colors.accent)
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                    style = keylineText(colors.background, 10.sp, FontWeight.Medium),
+                    maxLines = 1,
+                )
+            }
+            // The palette at a glance: background, text, secondary text and accent.
+            Row(Modifier.padding(start = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(colors.background, colors.foreground, colors.secondary, colors.accent).forEach { swatch ->
+                    Box(
+                        Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                            .border(1.dp, outer.foreground.copy(alpha = 0.35f), CircleShape),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 

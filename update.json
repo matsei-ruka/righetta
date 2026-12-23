@@ -1,9 +1,9 @@
 {
-  "versionCode": 25,
-  "versionName": "0.7.13",
-  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.13/righetta-0.7.13.apk",
-  "sha256": "160c15f6755a8be1c668fbb9404d789f8388fc991bd5f189fd5ca83ccad41c8f",
+  "versionCode": 26,
+  "versionName": "0.7.14",
+  "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v0.7.14/righetta-0.7.14.apk",
+  "sha256": "3362cfcac59efff78fe18659970dddcc94f9f8bb933f60ba2ba696d39767675d",
   "minSdk": 35,
-  "releaseNotes": "New Omarchy theme: Tokyo Night slate, JetBrains Mono and a Hyprland-style tiled wallpaper. Widgets are now fully manageable: preview before adding, choose where they go, move up and down, resize, replace and delete, with keyboard shortcuts (K/J move, R replace, X delete, S size, A add).",
+  "releaseNotes": "Keyboard navigation on the Stories and Apps panels: arrows move a highlighted focus, Enter opens the story or launches the app. Stories get source badges and times like 12m ago. The Themes screen shows palette swatches, page dots, an Active badge and an Apply button tinted by the theme in focus. Hold the clock or calendar on the home screen to edit that widget. Quick widget moves no longer flicker back to an older order.",
   "mandatory": false
 }

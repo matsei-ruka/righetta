@@ -130,6 +130,12 @@ class WidgetManagementTest {
         return runBlocking { job.await() }
     }
 
+    /** Edits to the store run in order, so once this write is done every earlier save has landed. */
+    private fun flush() {
+        idle()
+        io { store.saveDeck(HomePanel.Apps, emptyList(), seeded = true) }
+    }
+
     private fun pickByName(name: String) {
         val index = model.state.value.pickerResults.indexOfFirst { it.name == name }
         assertTrue("picker has $name: ${model.state.value.pickerResults.map { it.name }}", index >= 0)
@@ -211,6 +217,26 @@ class WidgetManagementTest {
     }
 
     @Test
+    fun quickMovesNeverFlickerBackToAnOlderOrder() {
+        addForecastAt(2)
+        val start = deck().map { it.slotId }
+        model.onWidgetMove(2, -1)
+        model.onWidgetMove(1, -1)
+        idle()
+        val expected = listOf(start[2], start[0], start[1])
+        assertEquals(expected, deck().map { it.slotId })
+        // Let every save echo back from the store: the screen must keep the newest order throughout.
+        val end = System.currentTimeMillis() + 600
+        while (System.currentTimeMillis() < end) {
+            idle()
+            assertEquals(expected, deck().map { it.slotId })
+            Thread.sleep(15)
+        }
+        await("order saved") { saved().map { it.slotId } == expected }
+        assertEquals(expected, deck().map { it.slotId })
+    }
+
+    @Test
     fun deleteRemovesTheWidgetReleasesItsSystemIdAndStaysGone() {
         addForecastAt(1)
         val id = deck()[1].appWidgetId
@@ -218,7 +244,8 @@ class WidgetManagementTest {
         idle()
         assertEquals(listOf(WidgetKind.Clock, WidgetKind.Calendar), deck().map { it.kind })
         assertEquals(listOf(id), fake.deleted)
-        await("saved") { saved().size == 2 }
+        flush()
+        assertEquals(2, saved().size)
         assertFalse(saved().any { it.appWidgetId == id })
     }
 

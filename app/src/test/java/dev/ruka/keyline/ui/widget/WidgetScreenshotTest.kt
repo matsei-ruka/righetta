@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.widget
 
+import dev.ruka.keyline.ui.captureStableBitmap
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -187,10 +188,7 @@ class WidgetScreenshotTest {
             }
         }
         rule.waitForIdle()
-        val image = rule.onRoot().captureToImage()
-        val pixels = IntArray(image.width * image.height)
-        image.readPixels(pixels)
-        val bitmap = Bitmap.createBitmap(pixels, image.width, image.height, Bitmap.Config.ARGB_8888)
+        val bitmap = rule.captureStableBitmap()
         val dir = File(System.getenv("RIGHETTA_SHOTS_DIR") ?: "build/righetta-shots")
         dir.mkdirs()
         val file = File(dir, name)

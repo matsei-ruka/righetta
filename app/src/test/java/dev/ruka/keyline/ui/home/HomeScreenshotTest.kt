@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.home
 
+import dev.ruka.keyline.ui.captureStableBitmap
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -64,32 +65,32 @@ class HomeScreenshotTest {
 
     @Test
     fun darkHome() {
-        capture(ThemeMode.Dark, icons = false, menu = false, File("/opt/cursor/artifacts/keyline-home-dark.png"))
+        capture(ThemeMode.Dark, icons = false, menu = false, dev.ruka.keyline.ui.ShotFiles.file("keyline-home-dark.png"))
     }
 
     @Test
     fun lightHome() {
-        capture(ThemeMode.Light, icons = true, menu = false, File("/opt/cursor/artifacts/keyline-home-light.png"))
+        capture(ThemeMode.Light, icons = true, menu = false, dev.ruka.keyline.ui.ShotFiles.file("keyline-home-light.png"))
     }
 
     @Test
     fun darkMenu() {
-        capture(ThemeMode.Dark, icons = false, menu = true, File("/opt/cursor/artifacts/keyline-menu-dark.png"))
+        capture(ThemeMode.Dark, icons = false, menu = true, dev.ruka.keyline.ui.ShotFiles.file("keyline-menu-dark.png"))
     }
 
     @Test
     fun lightMenu() {
-        capture(ThemeMode.Light, icons = true, menu = true, File("/opt/cursor/artifacts/keyline-menu-light.png"))
+        capture(ThemeMode.Light, icons = true, menu = true, dev.ruka.keyline.ui.ShotFiles.file("keyline-menu-light.png"))
     }
 
     @Test
     fun darkUpdatePrompt() {
-        capturePrompt(ThemeMode.Dark, File("/opt/cursor/artifacts/keyline-update-dark.png"))
+        capturePrompt(ThemeMode.Dark, dev.ruka.keyline.ui.ShotFiles.file("keyline-update-dark.png"))
     }
 
     @Test
     fun lightUpdatePrompt() {
-        capturePrompt(ThemeMode.Light, File("/opt/cursor/artifacts/keyline-update-light.png"))
+        capturePrompt(ThemeMode.Light, dev.ruka.keyline.ui.ShotFiles.file("keyline-update-light.png"))
     }
 
     private fun capture(theme: ThemeMode, icons: Boolean, menu: Boolean, file: File) {
@@ -138,7 +139,7 @@ class HomeScreenshotTest {
             }
         }
         rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().toBitmap()
+        val bitmap = rule.captureStableBitmap()
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -168,7 +169,7 @@ class HomeScreenshotTest {
             }
         }
         rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().toBitmap()
+        val bitmap = rule.captureStableBitmap()
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)

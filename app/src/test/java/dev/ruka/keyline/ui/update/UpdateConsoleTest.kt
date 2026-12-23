@@ -1,5 +1,6 @@
 package dev.ruka.keyline.ui.update
 
+import dev.ruka.keyline.ui.captureStableBitmap
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -119,8 +120,8 @@ class UpdateConsoleScreenshotTest {
         rule.waitForIdle()
         rule.onNodeWithText("Update available: 0.7.6").assertIsDisplayed()
         rule.onNodeWithText("Install").assertIsDisplayed()
-        val bitmap = rule.onRoot().captureToImage().toBitmap()
-        val file = File("/opt/cursor/artifacts/righetta-update-install.png")
+        val bitmap = rule.captureStableBitmap()
+        val file = dev.ruka.keyline.ui.ShotFiles.file("righetta-update-install.png")
         file.parentFile?.mkdirs()
         FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         rule.onNodeWithText("Install").performClick()

@@ -78,6 +78,10 @@ data class NavState(
     val panel: HomePanel = HomePanel.Home,
     val gestureRow: Int = 0,
     val feedRow: Int = 0,
+    /** Story the keyboard is on in the Stories panel. */
+    val feedFocus: Int = 0,
+    /** App tile the keyboard is on in the Apps panel. */
+    val gridFocus: Int = 0,
     val feedQuery: String = "",
     val feedAdding: Boolean = false,
     val feedTopic: Boolean = false,
@@ -98,6 +102,8 @@ data class NavContext(
     val feedRowCount: Int = 1,
     val catalogCount: Int = 0,
     val customFeedCount: Int = 0,
+    val storyCount: Int = 0,
+    val gridCount: Int = 0,
 )
 
 sealed interface Effect {
@@ -105,6 +111,8 @@ sealed interface Effect {
     data class LaunchPin(val index: Int) : Effect
     data class LaunchResult(val index: Int) : Effect
     data class OpenEvent(val index: Int) : Effect
+    data class OpenStory(val index: Int) : Effect
+    data class LaunchGrid(val index: Int) : Effect
     data object ShowActions : Effect
     data object TogglePin : Effect
     data object Hide : Effect
@@ -151,6 +159,9 @@ data class NavOutcome(
 
 object NavReducer {
     const val MAX_QUERY_LENGTH = 48
+
+    /** The Apps panel lays its tiles out four to a row. */
+    const val GRID_COLUMNS = 4
 
     fun reduce(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
         if (command is KeyCommand.Unhandled) return NavOutcome(state, Effect.None)
@@ -213,11 +224,18 @@ object NavReducer {
                 )
             }
             KeyCommand.Backspace -> NavOutcome(state, Effect.None)
-            KeyCommand.Confirm -> confirmHome(state, context)
-            KeyCommand.Up -> NavOutcome(moveHomeFocus(state, context, -1), Effect.None)
-            KeyCommand.Down -> NavOutcome(moveHomeFocus(state, context, 1), Effect.None)
-            KeyCommand.Left -> NavOutcome(state, Effect.None)
-            KeyCommand.Right -> openActions(state, Page.Home, context.pinCount)
+            KeyCommand.Confirm -> when (state.panel) {
+                HomePanel.Home -> confirmHome(state, context)
+                HomePanel.Feed -> if (context.storyCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.OpenStory(state.feedFocus.clampIndex(context.storyCount)))
+                HomePanel.Apps -> if (context.gridCount <= 0) NavOutcome(state, Effect.None)
+                else NavOutcome(state, Effect.LaunchGrid(state.gridFocus.clampIndex(context.gridCount)))
+            }
+            KeyCommand.Up -> NavOutcome(moveFocus(state, context, -1, vertical = true), Effect.None)
+            KeyCommand.Down -> NavOutcome(moveFocus(state, context, 1, vertical = true), Effect.None)
+            KeyCommand.Left -> NavOutcome(moveFocus(state, context, -1, vertical = false), Effect.None)
+            KeyCommand.Right -> if (state.panel == HomePanel.Home) openActions(state, Page.Home, context.pinCount)
+            else NavOutcome(moveFocus(state, context, 1, vertical = false), Effect.None)
             KeyCommand.OpenList -> NavOutcome(
                 state.copy(page = Page.Apps, query = "", listSelection = 0),
                 Effect.None,
@@ -522,6 +540,34 @@ object NavReducer {
         if (context.pinCount <= 0) return NavOutcome(state, Effect.None)
         return NavOutcome(state, Effect.LaunchPin(state.pinSelection.clampIndex(context.pinCount)))
     }
+
+    /**
+     * Arrow keys follow the panel on screen: stories go up and down, the app grid moves in
+     * both directions, and the centre keeps its pinned apps and calendar events.
+     */
+    private fun moveFocus(state: NavState, context: NavContext, delta: Int, vertical: Boolean): NavState =
+        when (state.panel) {
+            HomePanel.Home -> if (vertical) moveHomeFocus(state, context, delta) else state
+            HomePanel.Feed -> if (vertical) {
+                state.copy(feedFocus = (state.feedFocus.clampIndex(context.storyCount) + delta).clampIndex(context.storyCount))
+            } else {
+                state
+            }
+            HomePanel.Apps -> {
+                val step = if (vertical) delta * GRID_COLUMNS else delta
+                val current = state.gridFocus.clampIndex(context.gridCount)
+                val next = current + step
+                // Moving past an edge stays put instead of jumping to the far end.
+                when {
+                    next < 0 -> state
+                    next < context.gridCount -> state.copy(gridFocus = next)
+                    // A shorter last row: drop to its final tile rather than ignore the key.
+                    vertical && delta > 0 && current / GRID_COLUMNS < (context.gridCount - 1) / GRID_COLUMNS ->
+                        state.copy(gridFocus = context.gridCount - 1)
+                    else -> state
+                }
+            }
+        }
 
     private fun moveHomeFocus(state: NavState, context: NavContext, delta: Int): NavState {
         val events = context.eventCount
