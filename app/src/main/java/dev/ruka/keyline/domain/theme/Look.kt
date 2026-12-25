@@ -3,7 +3,7 @@ package dev.ruka.keyline.domain.theme
 import dev.ruka.keyline.domain.model.ThemeMode
 import dev.ruka.keyline.domain.model.UserPreferences
 
-enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Forest, Riviera, Carbon, Obsidian, Aurora, Atelier, Ember, Omarchy }
+enum class ThemePreset { DefaultDark, DefaultLight, Dusk, Midnight, Peach, Forest, Riviera, Carbon, Obsidian, Aurora, Atelier, Ember, Omarchy, Atari }
 
 enum class FontChoice { System, Inter, Outfit, SpaceGrotesk, Fredoka, Playfair, JetBrainsMono }
 
@@ -135,6 +135,12 @@ object ThemePresets {
             ThemePreset.Omarchy,
             Palette(0xFF1A1B26, 0xFFC0CAF5, 0xFFA9B1D6, 0xFF7984B1, 0xFF414868, 0xFF7AA2F7, 0xFF24283B, true),
             "omarchy", FontChoice.JetBrainsMono, FontChoice.JetBrainsMono, IconStyle.Monochrome, ChipShape.RoundedSquare, 12,
+        ),
+        // Late-70s VCS retro: matte charcoal #141210, walnut surface #241c16, CRT amber-orange #f58220.
+        PresetSpec(
+            ThemePreset.Atari,
+            Palette(0xFF141210, 0xFFF7EFE2, 0xFFE6CBB0, 0xFFB09A84, 0xFF3A2C22, 0xFFF58220, 0xFF241C16, true),
+            "atari", FontChoice.JetBrainsMono, FontChoice.JetBrainsMono, IconStyle.OutlineChip, ChipShape.RoundedSquare, 16,
         ),
     )
 

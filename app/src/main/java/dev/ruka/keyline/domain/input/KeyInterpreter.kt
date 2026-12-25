@@ -18,6 +18,7 @@ data class KeyGesture(
 
 sealed interface KeyCommand {
     data class Type(val text: String) : KeyCommand
+    data class Shortcut(val letter: Char) : KeyCommand
     data object Backspace : KeyCommand
     data object Confirm : KeyCommand
     data object Up : KeyCommand

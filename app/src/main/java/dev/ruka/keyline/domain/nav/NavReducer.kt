@@ -18,6 +18,8 @@ enum class Page {
     Feeds,
     Themes,
     ThemeCustom,
+    Shortcuts,
+    Backup,
 }
 
 enum class HomePanel {
@@ -46,8 +48,11 @@ object SettingsRows {
     const val LAUNCH_ON_RELEASE = 16
     const val AUTO_OPEN_SINGLE = 17
     const val SHOW_SETTINGS = 18
-    const val UPDATE_LOG = 19
-    const val COUNT = 20
+    const val SHOW_CONTACTS = 19
+    const val SHORTCUTS = 20
+    const val BACKUP = 21
+    const val UPDATE_LOG = 22
+    const val COUNT = 23
 }
 
 object ActionRows {
@@ -88,6 +93,8 @@ data class NavState(
     val themeIndex: Int = 0,
     val themeCustomFocus: Boolean = false,
     val themeRow: Int = 0,
+    val shortcutRow: Int = 0,
+    val backupRow: Int = 0,
 )
 
 data class NavContext(
@@ -109,6 +116,7 @@ data class NavContext(
 sealed interface Effect {
     data object None : Effect
     data class LaunchPin(val index: Int) : Effect
+    data class LaunchShortcut(val letter: Char) : Effect
     data class LaunchResult(val index: Int) : Effect
     data class OpenEvent(val index: Int) : Effect
     data class OpenStory(val index: Int) : Effect
@@ -128,6 +136,9 @@ sealed interface Effect {
     data object ToggleLaunchOnRelease : Effect
     data object ToggleAutoOpenSingle : Effect
     data object ToggleShowSettings : Effect
+    data object ToggleShowContacts : Effect
+    data object ExportBackup : Effect
+    data object ImportBackup : Effect
     data object ToggleWallpaper : Effect
     data object OpenUsageAccess : Effect
     data object ToggleAutoUpdate : Effect
@@ -165,6 +176,13 @@ object NavReducer {
 
     fun reduce(state: NavState, command: KeyCommand, context: NavContext): NavOutcome {
         if (command is KeyCommand.Unhandled) return NavOutcome(state, Effect.None)
+        if (command is KeyCommand.Shortcut) {
+            return if (state.page == Page.Home && state.panel == HomePanel.Home) {
+                NavOutcome(state, Effect.LaunchShortcut(command.letter))
+            } else {
+                NavOutcome(state, Effect.None)
+            }
+        }
         return when (state.page) {
             Page.Home -> reduceHome(state, command, context)
             Page.Apps -> reduceApps(state, command, context)
@@ -177,6 +195,8 @@ object NavReducer {
             Page.Feeds -> reduceFeeds(state, command, context)
             Page.Themes -> reduceThemes(state, command)
             Page.ThemeCustom -> reduceThemeCustom(state, command)
+            Page.Shortcuts -> reduceShortcuts(state, command)
+            Page.Backup -> reduceBackup(state, command)
         }
     }
 
@@ -210,6 +230,26 @@ object NavReducer {
                 else -> NavOutcome(state, Effect.AdjustTheme(state.themeRow, 1))
             }
             KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Themes), Effect.None)
+            else -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceShortcuts(state: NavState, command: KeyCommand): NavOutcome {
+        val rows = dev.ruka.keyline.domain.input.KeyboardShortcuts.LETTERS.size
+        return when (command) {
+            KeyCommand.Up -> NavOutcome(state.copy(shortcutRow = (state.shortcutRow - 1).clampIndex(rows)), Effect.None)
+            KeyCommand.Down -> NavOutcome(state.copy(shortcutRow = (state.shortcutRow + 1).clampIndex(rows)), Effect.None)
+            KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = SettingsRows.SHORTCUTS), Effect.None)
+            else -> NavOutcome(state, Effect.None)
+        }
+    }
+
+    private fun reduceBackup(state: NavState, command: KeyCommand): NavOutcome {
+        return when (command) {
+            KeyCommand.Up -> NavOutcome(state.copy(backupRow = (state.backupRow - 1).clampIndex(2)), Effect.None)
+            KeyCommand.Down -> NavOutcome(state.copy(backupRow = (state.backupRow + 1).clampIndex(2)), Effect.None)
+            KeyCommand.Confirm -> NavOutcome(state, if (state.backupRow == 0) Effect.ExportBackup else Effect.ImportBackup)
+            KeyCommand.Back, KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = SettingsRows.BACKUP), Effect.None)
             else -> NavOutcome(state, Effect.None)
         }
     }
@@ -252,7 +292,7 @@ object NavReducer {
                 state.copy(page = Page.Widgets, widgetSelection = 0),
                 Effect.AddWidget(-1),
             )
-            KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+            is KeyCommand.Shortcut, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
         }
     }
 
@@ -294,7 +334,7 @@ object NavReducer {
             KeyCommand.Back -> NavOutcome(state.goHome(), Effect.None)
             KeyCommand.EditWidgets -> openWidgets(state)
             KeyCommand.Insert -> NavOutcome(state, Effect.None)
-            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, is KeyCommand.Shortcut, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
         }
     }
 
@@ -320,6 +360,9 @@ object NavReducer {
                 SettingsRows.LAUNCH_ON_RELEASE -> NavOutcome(state, Effect.ToggleLaunchOnRelease)
                 SettingsRows.AUTO_OPEN_SINGLE -> NavOutcome(state, Effect.ToggleAutoOpenSingle)
                 SettingsRows.SHOW_SETTINGS -> NavOutcome(state, Effect.ToggleShowSettings)
+                SettingsRows.SHOW_CONTACTS -> NavOutcome(state, Effect.ToggleShowContacts)
+                SettingsRows.SHORTCUTS -> NavOutcome(state.copy(page = Page.Shortcuts, shortcutRow = 0), Effect.None)
+                SettingsRows.BACKUP -> NavOutcome(state.copy(page = Page.Backup, backupRow = 0), Effect.None)
                 SettingsRows.UPDATE_LOG -> NavOutcome(state, Effect.ShowUpdateLog)
                 SettingsRows.HIDDEN -> NavOutcome(
                     state.copy(page = Page.Hidden, hiddenSelection = 0),
@@ -344,7 +387,7 @@ object NavReducer {
             KeyCommand.Menu, KeyCommand.Back -> NavOutcome(state.goHome(), Effect.None)
             KeyCommand.EditWidgets -> openWidgets(state)
             KeyCommand.Insert -> NavOutcome(state, Effect.None)
-            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, is KeyCommand.Shortcut, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
         }
     }
 
@@ -375,7 +418,7 @@ object NavReducer {
             )
             KeyCommand.EditWidgets -> openWidgets(state)
             KeyCommand.Insert -> NavOutcome(state, Effect.None)
-            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, is KeyCommand.Shortcut, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
         }
     }
 
@@ -408,7 +451,7 @@ object NavReducer {
             KeyCommand.Menu -> NavOutcome(state.copy(page = Page.Settings, settingsRow = 0), Effect.None)
             KeyCommand.EditWidgets -> openWidgets(state)
             KeyCommand.Insert -> NavOutcome(state, Effect.None)
-            KeyCommand.PanelPrevious, KeyCommand.PanelNext, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+            KeyCommand.PanelPrevious, KeyCommand.PanelNext, is KeyCommand.Shortcut, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
         }
     }
 
@@ -418,7 +461,7 @@ object NavReducer {
             is KeyCommand.Type -> widgetShortcut(state, command.text, index, context.widgetCount)
             KeyCommand.PanelPrevious -> NavOutcome(state.copy(panel = state.panel.step(-1), widgetSelection = 0), Effect.None)
             KeyCommand.PanelNext -> NavOutcome(state.copy(panel = state.panel.step(1), widgetSelection = 0), Effect.None)
-            KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
+            is KeyCommand.Shortcut, KeyCommand.Unhandled -> NavOutcome(state, Effect.None)
             KeyCommand.Up -> NavOutcome(
                 state.copy(widgetSelection = (index - 1).clampIndex(context.widgetCount)),
                 Effect.None,
@@ -515,7 +558,7 @@ object NavReducer {
                     NavOutcome(state.copy(panel = state.panel.step(delta), pickerInsert = -1), Effect.None)
                 }
             }
-            KeyCommand.OpenList, KeyCommand.Menu, KeyCommand.Unhandled -> {
+            KeyCommand.OpenList, KeyCommand.Menu, is KeyCommand.Shortcut, KeyCommand.Unhandled -> {
                 NavOutcome(state, Effect.None)
             }
         }

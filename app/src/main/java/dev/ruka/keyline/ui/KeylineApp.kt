@@ -52,7 +52,9 @@ import dev.ruka.keyline.ui.update.UpdatePrompt
 import dev.ruka.keyline.ui.settings.FeedsPane
 import dev.ruka.keyline.ui.settings.GesturesPane
 import dev.ruka.keyline.ui.settings.HiddenPane
+import dev.ruka.keyline.ui.settings.BackupPane
 import dev.ruka.keyline.ui.settings.SettingsPane
+import dev.ruka.keyline.ui.settings.ShortcutsPane
 import dev.ruka.keyline.domain.theme.ThemePresets
 import dev.ruka.keyline.ui.home.ThemeCustomizePane
 import dev.ruka.keyline.ui.home.ThemePickerPane
@@ -144,6 +146,8 @@ fun KeylineApp(
                         Page.Feeds -> FeedsPane(state, actions)
                         Page.Themes -> ThemePickerPane(state, actions)
                         Page.ThemeCustom -> ThemeCustomizePane(state, actions)
+                        Page.Shortcuts -> ShortcutsPane(state, actions)
+                        Page.Backup -> BackupPane(state, actions)
                         Page.Hidden -> HiddenPane(state, actions)
                         Page.Actions -> ActionsPane(state, actions)
                     }
@@ -249,6 +253,8 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
         Page.Feeds -> null
         Page.Themes -> null
         Page.ThemeCustom -> null
+        Page.Shortcuts -> null
+        Page.Backup -> null
         Page.Hidden -> R.string.hint_hidden
         Page.Actions -> R.string.hint_actions
     }
@@ -257,6 +263,9 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
         Notice.SaveFailed -> stringResource(R.string.notice_save_failed)
         Notice.WallpaperApplied -> stringResource(R.string.notice_wallpaper_applied)
         Notice.WallpaperRefused -> stringResource(R.string.notice_wallpaper_refused, state.noticeDetail.orEmpty())
+        Notice.BackupExported -> state.noticeDetail ?: stringResource(R.string.notice_backup_exported)
+        Notice.BackupRestored -> state.noticeDetail ?: stringResource(R.string.notice_backup_restored)
+        Notice.BackupFailed -> state.noticeDetail ?: stringResource(R.string.notice_backup_failed)
         null -> hint?.let { stringResource(it) }.orEmpty()
     }
     val messageColor = if (state.notice != null) colors.accent else colors.tertiary
@@ -297,7 +306,7 @@ private fun Footer(state: LauncherUiState, actions: LauncherActions) {
                     TextAction(stringResource(R.string.nav_home), actions::showHome)
                     TextAction(stringResource(R.string.nav_settings), actions::showSettings)
                 }
-                Page.Settings, Page.Hidden, Page.Gestures, Page.Feeds, Page.Themes, Page.ThemeCustom -> {
+                Page.Settings, Page.Hidden, Page.Gestures, Page.Feeds, Page.Themes, Page.ThemeCustom, Page.Shortcuts, Page.Backup -> {
                     TextAction(stringResource(R.string.nav_home), actions::showHome)
                     TextAction(stringResource(R.string.nav_apps), actions::showApps)
                 }

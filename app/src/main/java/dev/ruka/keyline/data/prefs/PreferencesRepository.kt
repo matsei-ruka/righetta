@@ -16,6 +16,7 @@ import dev.ruka.keyline.domain.gesture.GestureMap
 import dev.ruka.keyline.domain.home.FrequentApps
 import dev.ruka.keyline.domain.nav.HomePanel
 import dev.ruka.keyline.domain.home.LaunchHistory
+import dev.ruka.keyline.domain.input.KeyboardShortcuts
 import dev.ruka.keyline.domain.model.Accent
 import dev.ruka.keyline.domain.model.FontScale
 import dev.ruka.keyline.domain.model.PinOrder
@@ -316,6 +317,72 @@ class PreferencesRepository internal constructor(
         }
     }
 
+    suspend fun setKeyboardShortcut(letter: Char, appKey: String?) {
+        val norm = KeyboardShortcuts.normalizeLetter(letter) ?: return
+        dataStore.edit { prefs ->
+            val map = KeyboardShortcuts.decode(prefs[Keys.KEYBOARD_SHORTCUTS]).toMutableMap()
+            val clean = appKey?.trim().orEmpty()
+            if (clean.isEmpty()) map.remove(norm) else map[norm] = clean
+            prefs[Keys.KEYBOARD_SHORTCUTS] = KeyboardShortcuts.encode(map)
+        }
+    }
+
+    suspend fun toggleSearchShowContacts() {
+        dataStore.edit { prefs ->
+            prefs[Keys.SEARCH_SHOW_CONTACTS] = !(prefs[Keys.SEARCH_SHOW_CONTACTS] ?: true)
+        }
+    }
+
+    suspend fun setSearchShowContacts(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SEARCH_SHOW_CONTACTS] = enabled
+        }
+    }
+
+    suspend fun restoreBackup(next: UserPreferences) {
+        val look = dev.ruka.keyline.domain.theme.ThemePresets.resolve(next)
+        dataStore.edit { prefs ->
+            prefs[Keys.ACCENT] = next.accent.name
+            prefs[Keys.FONT] = next.fontScale.name
+            prefs[Keys.THEME] = if (look.palette.dark) ThemeMode.Dark.name else ThemeMode.Light.name
+            prefs[Keys.ICONS] = next.showIcons
+            prefs[Keys.WALLPAPER] = next.wallpaper
+            prefs[Keys.HOME_COUNT] = FrequentApps.clampCount(next.homeCount)
+            prefs[Keys.GRID_COUNT] = FrequentApps.clampGrid(next.gridCount)
+            prefs[Keys.PINS] = PinOrder.encode(next.pinnedOrder)
+            prefs[Keys.HIDDEN] = next.hidden.toSet()
+            prefs[Keys.KEYBOARD_SHORTCUTS] = KeyboardShortcuts.encode(next.keyboardShortcuts)
+            prefs[Keys.GESTURES] = GestureMap.encode(next.gestures)
+            prefs[Keys.FEEDS] = next.feedUrls.joinToString("\n")
+            prefs[Keys.TOPICS] = next.feedTopics.joinToString("\n")
+            prefs[Keys.FEED_DISABLED] = next.disabledFeeds.joinToString("\n")
+            prefs[Keys.THEME_PRESET] = next.themePreset
+            prefs[Keys.ICON_STYLE] = next.iconStyle
+            prefs[Keys.ICON_PACK] = next.iconPack
+            prefs[Keys.CHIP_SHAPE] = next.chipShape
+            prefs[Keys.CHIP_COLOR] = next.chipColor
+            prefs[Keys.CLOCK_FONT] = next.clockFont
+            prefs[Keys.UI_FONT] = next.uiFont
+            prefs[Keys.CLOCK_SCALE] = next.clockScale.coerceIn(80, 140)
+            prefs[Keys.BG_KIND] = next.bgKind
+            prefs[Keys.BG_ID] = next.bgId
+            prefs[Keys.BG_COLOR] = next.bgColor
+            prefs[Keys.BG_COLOR_2] = next.bgColor2
+            prefs[Keys.THEME_DIM] = next.themeDim
+            prefs[Keys.THEME_BLUR] = next.themeBlur
+            prefs[Keys.AUTO_WALLPAPER] = next.autoWallpaper
+            prefs[Keys.SYSTEM_WALLPAPER] = next.systemWallpaper
+            prefs[Keys.ACCENT_OVERRIDE] = next.accentOverride
+            prefs[Keys.AUTO_UPDATE] = next.autoUpdateCheck
+            prefs[Keys.INSTALL_PING] = next.installPing
+            prefs[Keys.SCRUB_HAPTICS] = next.scrubHaptics
+            prefs[Keys.LAUNCH_ON_RELEASE] = next.launchOnRelease
+            prefs[Keys.SEARCH_AUTO_OPEN_SINGLE] = next.searchAutoOpenSingle
+            prefs[Keys.SEARCH_SHOW_SETTINGS] = next.searchShowSettings
+            prefs[Keys.SEARCH_SHOW_CONTACTS] = next.searchShowContacts
+        }
+    }
+
     suspend fun removeMissing(pinKeys: Collection<String>, hiddenKeys: Collection<String>) {
         if (pinKeys.isEmpty() && hiddenKeys.isEmpty()) return
         dataStore.edit { prefs ->
@@ -379,6 +446,8 @@ class PreferencesRepository internal constructor(
         launchOnRelease = this[Keys.LAUNCH_ON_RELEASE] ?: true,
         searchAutoOpenSingle = this[Keys.SEARCH_AUTO_OPEN_SINGLE] ?: true,
         searchShowSettings = this[Keys.SEARCH_SHOW_SETTINGS] ?: true,
+        searchShowContacts = this[Keys.SEARCH_SHOW_CONTACTS] ?: true,
+        keyboardShortcuts = KeyboardShortcuts.decode(this[Keys.KEYBOARD_SHORTCUTS]),
     )
 
     private fun lines(raw: String?): List<String> =
@@ -432,5 +501,7 @@ class PreferencesRepository internal constructor(
         val LAUNCH_ON_RELEASE = booleanPreferencesKey("launch_on_release")
         val SEARCH_AUTO_OPEN_SINGLE = booleanPreferencesKey("search_auto_open_single")
         val SEARCH_SHOW_SETTINGS = booleanPreferencesKey("search_show_settings")
+        val SEARCH_SHOW_CONTACTS = booleanPreferencesKey("search_show_contacts")
+        val KEYBOARD_SHORTCUTS = stringPreferencesKey("keyboard_shortcuts")
     }
 }

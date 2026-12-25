@@ -10,7 +10,21 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import dev.ruka.keyline.data.apps.AppActions
 import dev.ruka.keyline.data.apps.AppsSnapshot
 import dev.ruka.keyline.data.apps.InstalledAppsRepository
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import android.provider.ContactsContract
+import android.widget.Toast
+import dev.ruka.keyline.BuildConfig
+import dev.ruka.keyline.R
 import dev.ruka.keyline.data.calendar.CalendarRepository
+import dev.ruka.keyline.data.contacts.ContactHit
+import dev.ruka.keyline.data.contacts.ContactsRepository
+import dev.ruka.keyline.domain.backup.ConfigBackup
+import dev.ruka.keyline.domain.search.QuickCalculator
+import java.text.SimpleDateFormat
+import java.util.Date
 import dev.ruka.keyline.data.prefs.PreferencesRepository
 import dev.ruka.keyline.data.settings.SettingsAvailability
 import dev.ruka.keyline.data.settings.settingsTitleRes
@@ -70,6 +84,7 @@ class LauncherViewModel(
     private val widgets: WidgetController = WidgetController(app),
     private val calendar: CalendarRepository = CalendarRepository(app),
     private val usage: UsageRepository = UsageRepository(app),
+    private val contacts: ContactsRepository = ContactsRepository(app),
     private val ranker: Ranker = FuzzyRanker,
 ) : ViewModel(), LauncherActions {
     private val _state = MutableStateFlow(LauncherUiState())
@@ -102,6 +117,8 @@ class LauncherViewModel(
     private var preparedApps: PreparedSearch? = null
     private var appsByKey: Map<String, AppRecord> = emptyMap()
     private val homeGrid = HomeGridCache()
+    private var contactsJob: kotlinx.coroutines.Job? = null
+    private var lastContactsQuery: String = ""
 
     init {
         viewModelScope.launch {
@@ -236,6 +253,7 @@ class LauncherViewModel(
             }
             Effect.ShowActions -> showActions(current, outcome.state)
             is Effect.LaunchPin -> launchAndGoHome(current.homeApps.getOrNull(effect.index))
+            is Effect.LaunchShortcut -> launchShortcut(effect.letter)
             is Effect.LaunchResult -> openSearchRow(effect.index)
             is Effect.OpenStory -> {
                 _state.value = recompute(current.copy(nav = outcome.state, notice = null))
@@ -278,6 +296,16 @@ class LauncherViewModel(
             Effect.ToggleLaunchOnRelease -> persist(current, outcome.state) { preferencesRepository.toggleLaunchOnRelease() }
             Effect.ToggleAutoOpenSingle -> persist(current, outcome.state) { preferencesRepository.toggleSearchAutoOpenSingle() }
             Effect.ToggleShowSettings -> persist(current, outcome.state) { preferencesRepository.toggleSearchShowSettings() }
+            Effect.ToggleShowContacts -> {
+                if (!contacts.hasPermission()) {
+                    _state.value = recompute(current.copy(nav = outcome.state, notice = null))
+                    _requests.tryEmit(HostRequest.Contacts)
+                } else {
+                    persist(current, outcome.state) { preferencesRepository.toggleSearchShowContacts() }
+                }
+            }
+            Effect.ExportBackup -> exportBackup()
+            Effect.ImportBackup -> importBackup()
             Effect.ToggleWallpaper -> persist(current, outcome.state) { preferencesRepository.toggleWallpaper() }
             Effect.ToggleAutoUpdate -> {
                 val enabled = !current.preferences.autoUpdateCheck
@@ -772,6 +800,200 @@ class LauncherViewModel(
         }
     }
 
+    fun isHomeShortcutReady(): Boolean {
+        val nav = _state.value.nav
+        return nav.page == Page.Home &&
+            nav.panel == dev.ruka.keyline.domain.nav.HomePanel.Home &&
+            nav.query.isEmpty() &&
+            keyOverlay == null
+    }
+
+    fun hasShortcut(letter: Char): Boolean =
+        _state.value.preferences.keyboardShortcuts.containsKey(letter)
+
+    override fun showShortcuts() {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Shortcuts, shortcutRow = 0))
+    }
+
+    override fun setKeyboardShortcut(letter: Char, appKey: String?) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.setKeyboardShortcut(letter, appKey) }
+                .onFailure { _state.value = _state.value.copy(notice = Notice.SaveFailed) }
+        }
+    }
+
+    private fun launchShortcut(letter: Char) {
+        val key = _state.value.preferences.keyboardShortcuts[letter] ?: return
+        val record = allApps.firstOrNull { it.key == key } ?: return
+        launchAndGoHome(record)
+    }
+
+    override fun copyCalcResult() {
+        val calc = _state.value.calcResult ?: return
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Calculator", calc.formatted))
+        runCatching {
+            Toast.makeText(
+                app,
+                app.getString(R.string.search_calc_copied, calc.formatted),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    override fun callContact(contact: ContactHit) {
+        val phone = contact.phone?.takeIf { it.isNotBlank() } ?: return
+        runExternal {
+            app.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(phone)}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            _state.value = recompute(_state.value.copy(nav = _state.value.nav.goHome(), notice = null))
+        }
+    }
+
+    override fun smsContact(contact: ContactHit) {
+        val phone = contact.phone?.takeIf { it.isNotBlank() } ?: return
+        runExternal {
+            app.startActivity(
+                Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(phone)}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            _state.value = recompute(_state.value.copy(nav = _state.value.nav.goHome(), notice = null))
+        }
+    }
+
+    override fun openContact(contact: ContactHit) {
+        val uri = if (contact.lookupKey.isNotBlank()) {
+            ContactsContract.Contacts.getLookupUri(contact.id, contact.lookupKey)
+        } else {
+            Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, contact.id.toString())
+        }
+        runExternal {
+            app.startActivity(
+                Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            _state.value = recompute(_state.value.copy(nav = _state.value.nav.goHome(), notice = null))
+        }
+    }
+
+    fun onContactsPermissionResult(granted: Boolean) {
+        viewModelScope.launch {
+            if (granted) {
+                runCatching { preferencesRepository.setSearchShowContacts(true) }
+            }
+            _state.value = recompute(_state.value.copy(contactsGranted = granted))
+        }
+    }
+
+    override fun showBackup() {
+        _state.value = _state.value.copy(nav = _state.value.nav.copy(page = Page.Backup, backupRow = 0))
+    }
+
+    override fun exportBackup() {
+        val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+        _requests.tryEmit(HostRequest.ExportBackup("righetta-backup-$stamp.json"))
+    }
+
+    override fun importBackup() {
+        _requests.tryEmit(HostRequest.ImportBackup)
+    }
+
+    fun onBackupExportUri(uri: Uri) {
+        val prefs = _state.value.preferences
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                val json = ConfigBackup.encode(prefs, appVersion = BuildConfig.VERSION_NAME)
+                val stream = app.contentResolver.openOutputStream(uri)
+                    ?: error("Could not open destination file")
+                stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+            }
+            result.fold(
+                onSuccess = {
+                    _state.value = _state.value.copy(
+                        notice = Notice.BackupExported,
+                        noticeDetail = app.getString(R.string.notice_backup_exported),
+                    )
+                },
+                onFailure = { err ->
+                    _state.value = _state.value.copy(
+                        notice = Notice.BackupFailed,
+                        noticeDetail = err.message ?: app.getString(R.string.notice_backup_failed),
+                    )
+                },
+            )
+        }
+    }
+
+    fun onBackupImportUri(uri: Uri) {
+        val current = _state.value.preferences
+        viewModelScope.launch(Dispatchers.IO) {
+            val readResult = runCatching {
+                val stream = app.contentResolver.openInputStream(uri)
+                    ?: error("Could not open backup file")
+                stream.use { input ->
+                    val bytes = input.readNBytes(2 * 1024 * 1024)
+                    bytes.toString(Charsets.UTF_8)
+                }
+            }
+            val raw = readResult.getOrElse { err ->
+                _state.value = _state.value.copy(
+                    notice = Notice.BackupFailed,
+                    noticeDetail = err.message ?: app.getString(R.string.notice_backup_failed),
+                )
+                return@launch
+            }
+            when (val decoded = ConfigBackup.decode(raw, current)) {
+                is ConfigBackup.DecodeResult.Error -> {
+                    _state.value = _state.value.copy(
+                        notice = Notice.BackupFailed,
+                        noticeDetail = decoded.reason,
+                    )
+                }
+                is ConfigBackup.DecodeResult.Ok -> {
+                    val saved = runCatching {
+                        preferencesRepository.restoreBackup(decoded.summary.preferences)
+                        scheduleLockWallpaper(decoded.summary.preferences)
+                    }
+                    saved.fold(
+                        onSuccess = {
+                            _state.value = recompute(
+                                _state.value.copy(
+                                    preferences = decoded.summary.preferences,
+                                    notice = Notice.BackupRestored,
+                                    noticeDetail = decoded.summary.describe(),
+                                ),
+                            )
+                        },
+                        onFailure = { err ->
+                            _state.value = _state.value.copy(
+                                notice = Notice.BackupFailed,
+                                noticeDetail = err.message ?: app.getString(R.string.notice_backup_failed),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun scheduleContactsSearch(query: String, enabled: Boolean, granted: Boolean) {
+        if (!enabled || !granted || query.length < 2) {
+            contactsJob?.cancel()
+            lastContactsQuery = ""
+            return
+        }
+        if (query == lastContactsQuery) return
+        lastContactsQuery = query
+        contactsJob?.cancel()
+        contactsJob = viewModelScope.launch(Dispatchers.IO) {
+            val hits = contacts.search(query, limit = 3)
+            if (_state.value.nav.query == query) {
+                _state.value = recompute(_state.value.copy(contactResults = hits))
+            }
+        }
+    }
+
     override fun onBuiltinWallpaper(id: String) {
         val preset = dev.ruka.keyline.domain.theme.ThemePresets.resolve(_state.value.preferences).preset.name
         val next = _state.value.preferences.copy(
@@ -1049,14 +1271,16 @@ class LauncherViewModel(
                 } else {
                     emptyMap()
                 }
-                Triple(granted, events, allowed to usageMap)
+                val contactsOk = contacts.hasPermission()
+                Pair(Triple(granted, events, allowed to usageMap), contactsOk)
             }
-            usageMillis = snapshot.third.second
+            usageMillis = snapshot.first.third.second
             _state.value = recompute(
                 _state.value.copy(
-                    calendarGranted = snapshot.first,
-                    upcoming = snapshot.second,
-                    usageGranted = snapshot.third.first,
+                    calendarGranted = snapshot.first.first,
+                    upcoming = snapshot.first.second,
+                    usageGranted = snapshot.first.third.first,
+                    contactsGranted = snapshot.second,
                 ),
             )
             WidgetStyle.setDark(app, _state.value.preferences.theme != ThemeMode.Light)
@@ -1106,12 +1330,24 @@ class LauncherViewModel(
 
     private fun openSearchRow(index: Int) {
         val state = _state.value
-        val app = state.results.getOrNull(index)
-        if (app != null) {
-            launchAndGoHome(app)
+        val appCount = state.results.size
+        if (index < appCount) {
+            launchAndGoHome(state.results.getOrNull(index))
             return
         }
-        openSetting(state.settingResults.getOrNull(index - state.results.size))
+        val calcOffset = if (state.nav.query.isNotEmpty() && state.calcResult != null) 1 else 0
+        if (calcOffset == 1 && index == appCount) {
+            copyCalcResult()
+            return
+        }
+        val contactStart = appCount + calcOffset
+        val contactIndex = index - contactStart
+        if (state.nav.query.isNotEmpty() && contactIndex in state.contactResults.indices) {
+            openContact(state.contactResults[contactIndex])
+            return
+        }
+        val settingStart = contactStart + if (state.nav.query.isNotEmpty()) state.contactResults.size else 0
+        openSetting(state.settingResults.getOrNull(index - settingStart))
     }
 
     private fun openSetting(match: SettingsIndex.Match?) {
@@ -1257,17 +1493,22 @@ class LauncherViewModel(
         val ranked = FuzzyRanker.rank(state.nav.query, prepared)
         val byKey = appsByKey
         val results = ranked.mapNotNull { byKey[it.id] }
-        val settingResults = if (state.nav.query.isBlank() || !state.preferences.searchShowSettings) {
+        val query = state.nav.query
+        val calcResult = if (query.isBlank()) null else QuickCalculator.evaluate(query)
+        val contactsActive = query.length >= 2 && state.preferences.searchShowContacts && state.contactsGranted
+        scheduleContactsSearch(query, state.preferences.searchShowContacts, state.contactsGranted)
+        val contactResults = if (contactsActive && query == lastContactsQuery) state.contactResults else emptyList()
+        val settingResults = if (query.isBlank() || !state.preferences.searchShowSettings) {
             emptyList()
         } else {
             SettingsIndex.match(
-                query = state.nav.query,
+                query = query,
                 prepared = preparedSettings(),
                 available = settingsResolved.keys,
                 enabled = true,
             )
         }
-        val rowCount = results.size + settingResults.size
+        val rowCount = results.size + (if (calcResult != null) 1 else 0) + contactResults.size + settingResults.size
         homeGrid.refresh(
             pins = state.preferences.pinnedOrder,
             candidates = prepared.keys,
@@ -1296,7 +1537,10 @@ class LauncherViewModel(
             },
         )
         return state.copy(
+            allApps = visibleApps,
             results = results,
+            calcResult = calcResult,
+            contactResults = contactResults,
             settingResults = settingResults,
             homeApps = homeApps,
             gridApps = homeGrid.grid.mapNotNull { byKey[it] },
@@ -1350,7 +1594,11 @@ class LauncherViewModel(
     }
 
     private fun searchRowCount(state: LauncherUiState): Int =
-        state.results.size + if (state.nav.query.isBlank()) 0 else state.settingResults.size
+        state.results.size + if (state.nav.query.isBlank()) {
+            0
+        } else {
+            (if (state.calcResult != null) 1 else 0) + state.contactResults.size + state.settingResults.size
+        }
 
     private fun LauncherUiState.navContext() = NavContext(
         pinCount = homeApps.size,

@@ -34,4 +34,30 @@
     <string name="settings_hit_wallpaper">Sfondo</string>
     <string name="settings_hit_righetta">Impostazioni di Righetta</string>
     <string name="settings_hit_generic">Impostazioni</string>
+    <string name="settings_show_contacts">Cerca contatti</string>
+    <string name="settings_shortcuts">Scorciatoie tastiera</string>
+    <string name="settings_backup">Backup e ripristino</string>
+
+    <string name="shortcuts_title">Scorciatoie tastiera</string>
+    <string name="shortcuts_hint">Tieni premuta una lettera oppure Alt / Sym + lettera in Home per aprire l\'app.</string>
+    <string name="shortcuts_unassigned">Non assegnata</string>
+    <string name="shortcuts_assigned">Assegnata</string>
+    <string name="shortcuts_clear">Rimuovi</string>
+    <string name="shortcuts_clear_binding">Rimuovi scorciatoia</string>
+    <string name="shortcuts_pick_title">Scorciatoia per %1$s</string>
+
+    <string name="backup_title">Backup e ripristino</string>
+    <string name="backup_hint">Esporta o ripristina tema, pin, scorciatoie e impostazioni in JSON. I widget restano legati al dispositivo.</string>
+    <string name="backup_current_title">Configurazione attuale</string>
+    <string name="backup_summary_line">%1$s · %2$d pin · %3$d scorciatoie · %4$d nascoste</string>
+    <string name="backup_export">Esporta configurazione</string>
+    <string name="backup_import">Importa configurazione</string>
+    <string name="notice_backup_exported">Configurazione esportata</string>
+    <string name="notice_backup_restored">Configurazione ripristinata</string>
+    <string name="notice_backup_failed">Backup non riuscito</string>
+
+    <string name="search_contact_kind">Contatto</string>
+    <string name="search_contact_call">Chiama</string>
+    <string name="search_contact_sms">SMS</string>
+    <string name="search_calc_copied">Copiato %1$s</string>
 </resources>

@@ -3,6 +3,8 @@ package dev.ruka.keyline
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -19,6 +21,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.ruka.keyline.domain.input.KeyCommand
 import dev.ruka.keyline.domain.input.KeyGesture
 import dev.ruka.keyline.domain.input.KeyInterpreter
+import dev.ruka.keyline.domain.input.KeyboardShortcuts
 import dev.ruka.keyline.ui.HostRequest
 import dev.ruka.keyline.ui.KeylineApp
 import dev.ruka.keyline.ui.LauncherViewModel
@@ -60,6 +63,44 @@ class MainActivity : ComponentActivity() {
         if (uri != null) viewModel.onWallpaperPicked(uri)
     }
 
+    private val contactsPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        viewModel.onContactsPermissionResult(granted)
+    }
+
+    private val exportBackupDoc = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.onBackupExportUri(uri)
+    }
+
+    private val importBackupDoc = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.onBackupImportUri(uri)
+    }
+
+    private val shortcutHandler = Handler(Looper.getMainLooper())
+    private var pendingShortcutKeyCode: Int = 0
+    private var pendingShortcutLetter: Char = '\u0000'
+    private var pendingShortcutChar: String = ""
+    private var pendingShortcutFired: Boolean = false
+    private val pendingShortcutRunnable = Runnable {
+        if (pendingShortcutKeyCode != 0 && !pendingShortcutFired) {
+            pendingShortcutFired = true
+            viewModel.onCommand(KeyCommand.Shortcut(pendingShortcutLetter))
+        }
+    }
+
+    private fun clearPendingShortcut() {
+        shortcutHandler.removeCallbacks(pendingShortcutRunnable)
+        pendingShortcutKeyCode = 0
+        pendingShortcutLetter = '\u0000'
+        pendingShortcutChar = ""
+        pendingShortcutFired = false
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyTransparentSystemBars(darkIcons = false)
@@ -68,6 +109,9 @@ class MainActivity : ComponentActivity() {
                 viewModel.requests.collect { request ->
                     when (request) {
                         HostRequest.Calendar -> calendarPermission.launch(Manifest.permission.READ_CALENDAR)
+                        HostRequest.Contacts -> contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                        is HostRequest.ExportBackup -> exportBackupDoc.launch(request.suggestedName)
+                        HostRequest.ImportBackup -> importBackupDoc.launch(arrayOf("application/json", "text/plain", "*/*"))
                         HostRequest.Usage -> startActivity(usageAccessIntent())
                         is HostRequest.Bind -> bindWidget.launch(request.intent)
                         is HostRequest.Configure -> startConfigure(request.appWidgetId)
@@ -98,6 +142,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        clearPendingShortcut()
         AppVisibility.resumed.set(false)
         viewModel.onBackground()
         viewModel.widgetHost.stopListening()
@@ -121,6 +166,55 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val letter = KeyboardShortcuts.letterForKeyCode(event.keyCode)
+        if (letter != null && !event.isCtrlPressed && !event.isMetaPressed && viewModel.isHomeShortcutReady()) {
+            val mapped = viewModel.hasShortcut(letter)
+            // Alt+letter or Sym+letter launches mapped app immediately on Home.
+            if (mapped && (event.isAltPressed || event.isSymPressed)) {
+                clearPendingShortcut()
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    viewModel.onCommand(KeyCommand.Shortcut(letter))
+                }
+                return true
+            }
+            // Classic BlackBerry speed-dial: long-press a mapped letter on Home launches it,
+            // while a short tap still types to search immediately on release.
+            if (mapped && !event.isAltPressed && !event.isSymPressed) {
+                when (event.action) {
+                    KeyEvent.ACTION_DOWN -> {
+                        if (event.repeatCount == 0) {
+                            clearPendingShortcut()
+                            val cp = event.getUnicodeChar(event.metaState)
+                            pendingShortcutKeyCode = event.keyCode
+                            pendingShortcutLetter = letter
+                            pendingShortcutChar = if (cp > 32) String(Character.toChars(cp)) else letter.lowercase()
+                            pendingShortcutFired = false
+                            shortcutHandler.postDelayed(pendingShortcutRunnable, 420L)
+                        } else if (pendingShortcutKeyCode == event.keyCode && !pendingShortcutFired) {
+                            shortcutHandler.removeCallbacks(pendingShortcutRunnable)
+                            pendingShortcutFired = true
+                            viewModel.onCommand(KeyCommand.Shortcut(letter))
+                        }
+                        return true
+                    }
+                    KeyEvent.ACTION_UP -> {
+                        if (pendingShortcutKeyCode == event.keyCode) {
+                            val fired = pendingShortcutFired
+                            val typed = pendingShortcutChar
+                            clearPendingShortcut()
+                            if (!fired && typed.isNotEmpty()) {
+                                viewModel.onCommand(KeyCommand.Type(typed))
+                            }
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && pendingShortcutKeyCode != 0 && event.keyCode != pendingShortcutKeyCode) {
+            clearPendingShortcut()
+        }
+
         val command = KeyInterpreter.interpret(
             KeyGesture(
                 keyCode = event.keyCode,

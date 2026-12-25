@@ -101,6 +101,7 @@ fun wallpaperRes(id: String): Int = when (id) {
     "swiss" -> R.drawable.wallpaper_swiss
     "ember" -> R.drawable.wallpaper_ember
     "omarchy" -> R.drawable.wallpaper_omarchy
+    "atari" -> R.drawable.wallpaper_atari
     else -> R.drawable.wallpaper_dark
 }
 
@@ -121,4 +122,5 @@ val builtinWallpapers = listOf(
     "swiss",
     "ember",
     "omarchy",
+    "atari",
 )

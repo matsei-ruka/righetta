@@ -36,7 +36,7 @@ class LookTest {
     @Test
     fun theModernPresetsAreAppendedAfterTheOriginalOnes() {
         assertEquals(
-            listOf("Obsidian", "Aurora", "Atelier", "Ember", "Omarchy"),
+            listOf("Obsidian", "Aurora", "Atelier", "Ember", "Omarchy", "Atari"),
             ThemePreset.entries.drop(8).map { it.name },
         )
         assertEquals(ThemePreset.entries.size, ThemePresets.all.size)
@@ -51,6 +51,7 @@ class LookTest {
             ThemePreset.Atelier to "swiss",
             ThemePreset.Ember to "ember",
             ThemePreset.Omarchy to "omarchy",
+            ThemePreset.Atari to "atari",
         )
         expected.forEach { (preset, wallpaper) ->
             val look = ThemePresets.resolve(UserPreferences(themePreset = preset.name, wallpaper = true))
@@ -63,11 +64,27 @@ class LookTest {
     }
 
     @Test
-    fun thereAreThirteenThemesAndOmarchyIsLast() {
-        assertEquals(13, ThemePreset.entries.size)
-        assertEquals(13, ThemePresets.all.size)
-        assertEquals(ThemePreset.Omarchy, ThemePreset.entries.last())
-        assertEquals(13, ThemePresets.all.map { it.wallpaperId }.distinct().size)
+    fun thereAreFourteenThemesAndAtariIsLast() {
+        assertEquals(14, ThemePreset.entries.size)
+        assertEquals(14, ThemePresets.all.size)
+        assertEquals(ThemePreset.Atari, ThemePreset.entries.last())
+        assertEquals(14, ThemePresets.all.map { it.wallpaperId }.distinct().size)
+    }
+
+    @Test
+    fun atariIsVcsCharcoalWithCrtAmberAndLegibleContrast() {
+        val spec = ThemePresets.spec(ThemePreset.Atari)
+        assertEquals(true, spec.palette.dark)
+        assertEquals(0xFF141210, spec.palette.background)
+        assertEquals(0xFFF58220, spec.palette.accent)
+        assertEquals(0xFF241C16, spec.palette.chip)
+        assertEquals(FontChoice.JetBrainsMono, spec.clockFont)
+        assertEquals(FontChoice.JetBrainsMono, spec.uiFont)
+        assertEquals("atari", spec.wallpaperId)
+        assertEquals(true, contrast(spec.palette.foreground, spec.palette.background) >= 7.0)
+        assertEquals(true, contrast(spec.palette.secondary, spec.palette.background) >= 7.0)
+        assertEquals(true, contrast(spec.palette.tertiary, spec.palette.background) >= 4.5)
+        assertEquals(true, contrast(spec.palette.accent, spec.palette.background) >= 6.0)
     }
 
     @Test

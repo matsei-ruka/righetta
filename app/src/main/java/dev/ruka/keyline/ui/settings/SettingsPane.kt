@@ -149,6 +149,9 @@ private fun settingsLabel(row: Int): String = when (row) {
     SettingsRows.LAUNCH_ON_RELEASE -> stringResource(R.string.settings_launch_on_release)
     SettingsRows.AUTO_OPEN_SINGLE -> stringResource(R.string.settings_auto_open_single)
     SettingsRows.SHOW_SETTINGS -> stringResource(R.string.settings_show_settings)
+    SettingsRows.SHOW_CONTACTS -> stringResource(R.string.settings_show_contacts)
+    SettingsRows.SHORTCUTS -> stringResource(R.string.settings_shortcuts)
+    SettingsRows.BACKUP -> stringResource(R.string.settings_backup)
     SettingsRows.UPDATE_LOG -> stringResource(R.string.settings_update_log)
     else -> ""
 }
@@ -181,6 +184,9 @@ private fun settingsValue(state: LauncherUiState, row: Int): String = when (row)
     SettingsRows.LAUNCH_ON_RELEASE -> stringResource(if (state.preferences.launchOnRelease) R.string.value_on else R.string.value_off)
     SettingsRows.AUTO_OPEN_SINGLE -> stringResource(if (state.preferences.searchAutoOpenSingle) R.string.value_on else R.string.value_off)
     SettingsRows.SHOW_SETTINGS -> stringResource(if (state.preferences.searchShowSettings) R.string.value_on else R.string.value_off)
+    SettingsRows.SHOW_CONTACTS -> stringResource(if (state.preferences.searchShowContacts && state.contactsGranted) R.string.value_on else R.string.value_off)
+    SettingsRows.SHORTCUTS -> state.preferences.keyboardShortcuts.size.toString()
+    SettingsRows.BACKUP -> "JSON"
     else -> ""
 }
 

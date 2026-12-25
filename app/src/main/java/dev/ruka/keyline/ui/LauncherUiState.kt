@@ -6,6 +6,8 @@ import dev.ruka.keyline.domain.nav.HomePanel
 import dev.ruka.keyline.domain.news.Article
 import dev.ruka.keyline.domain.input.KeyCommand
 import dev.ruka.keyline.domain.model.AppRecord
+import dev.ruka.keyline.data.contacts.ContactHit
+import dev.ruka.keyline.domain.search.QuickCalculator
 import dev.ruka.keyline.domain.search.SettingsIndex
 import dev.ruka.keyline.domain.model.UserPreferences
 import dev.ruka.keyline.domain.nav.NavState
@@ -20,6 +22,9 @@ enum class Notice {
     SaveFailed,
     WallpaperApplied,
     WallpaperRefused,
+    BackupExported,
+    BackupRestored,
+    BackupFailed,
 }
 
 data class LauncherUiState(
@@ -31,7 +36,11 @@ data class LauncherUiState(
     val preferences: UserPreferences = UserPreferences(),
     val pins: List<AppRecord> = emptyList(),
     val homeApps: List<AppRecord> = emptyList(),
+    val allApps: List<AppRecord> = emptyList(),
     val results: List<AppRecord> = emptyList(),
+    val calcResult: QuickCalculator.Result? = null,
+    val contactResults: List<ContactHit> = emptyList(),
+    val contactsGranted: Boolean = false,
     val settingResults: List<SettingsIndex.Match> = emptyList(),
     val hidden: List<AppRecord> = emptyList(),
     val upcoming: List<CalendarEvent> = emptyList(),
@@ -116,4 +125,13 @@ interface LauncherActions {
     fun applyTheme(index: Int) {}
     fun onThemeAdjust(row: Int, delta: Int) {}
     fun onBuiltinWallpaper(id: String) {}
+    fun showShortcuts() {}
+    fun setKeyboardShortcut(letter: Char, appKey: String?) {}
+    fun copyCalcResult() {}
+    fun callContact(contact: ContactHit) {}
+    fun smsContact(contact: ContactHit) {}
+    fun openContact(contact: ContactHit) {}
+    fun showBackup() {}
+    fun exportBackup() {}
+    fun importBackup() {}
 }

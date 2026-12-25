@@ -125,6 +125,8 @@ data class UserPreferences(
     val launchOnRelease: Boolean = true,
     val searchAutoOpenSingle: Boolean = true,
     val searchShowSettings: Boolean = true,
+    val searchShowContacts: Boolean = true,
+    val keyboardShortcuts: Map<Char, String> = emptyMap(),
 ) {
     fun deck(panel: HomePanel): List<PlacedWidget> = when (panel) {
         HomePanel.Home -> widgets

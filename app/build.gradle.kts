@@ -45,8 +45,8 @@ android {
         applicationId = "dev.ruka.keyline"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 26
-        versionName = "0.7.14"
+        versionCode = 27
+        versionName = "0.7.15"
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -201,7 +201,7 @@ tasks.register("writeUpdateManifest") {
               "apkUrl": "https://github.com/matsei-ruka/righetta/releases/download/v$versionName/righetta-$versionName.apk",
               "sha256": "$digest",
               "minSdk": $minSdk,
-              "releaseNotes": "Keyboard navigation on the Stories and Apps panels: arrows move a highlighted focus, Enter opens the story or launches the app. Stories get source badges and times like 12m ago. The Themes screen shows palette swatches, page dots, an Active badge and an Apply button tinted by the theme in focus. Hold the clock or calendar on the home screen to edit that widget. Quick widget moves no longer flicker back to an older order.",
+              "releaseNotes": "Hardware keyboard shortcuts on Home: map A-Z to apps in Settings and launch them with long-press or Alt/Sym + letter while keeping type-to-search intact. Unified global search now includes an offline quick calculator and unit converter (tap or Enter to copy) plus optional contacts search with Call, SMS and Open actions. Backup and restore your theme, pins, shortcuts and settings as JSON via Android SAF. New Atari retro theme with matte charcoal, woodgrain fascia, CRT amber-orange accents and a geometric homage wallpaper.",
               "mandatory": false
             }
             """.trimIndent() + "\n",

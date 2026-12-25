@@ -348,4 +348,5 @@ internal fun ThemePreset.label(): String = when (this) {
     ThemePreset.Atelier -> "Atelier"
     ThemePreset.Ember -> "Ember"
     ThemePreset.Omarchy -> "Omarchy"
+    ThemePreset.Atari -> "Atari"
 }

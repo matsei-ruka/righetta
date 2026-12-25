@@ -230,6 +230,33 @@
     <string name="about_author">A launcher by Matsei Ruka</string>
     <string name="about_icons">Themed icons include Lawnicons by the Lawnchair team, Apache License 2.0.</string>
 
+    <string name="settings_show_contacts">Search contacts</string>
+    <string name="settings_shortcuts">Keyboard shortcuts</string>
+    <string name="settings_backup">Backup &amp; restore</string>
+
+    <string name="shortcuts_title">Keyboard shortcuts</string>
+    <string name="shortcuts_hint">Long-press a letter or press Alt / Sym + letter on Home to launch.</string>
+    <string name="shortcuts_unassigned">Not set</string>
+    <string name="shortcuts_assigned">Assigned</string>
+    <string name="shortcuts_clear">Clear</string>
+    <string name="shortcuts_clear_binding">Clear shortcut</string>
+    <string name="shortcuts_pick_title">Shortcut for %1$s</string>
+
+    <string name="backup_title">Backup &amp; restore</string>
+    <string name="backup_hint">Save or restore your theme, pins, keyboard shortcuts and settings as JSON. Widgets stay bound to each device.</string>
+    <string name="backup_current_title">Current setup</string>
+    <string name="backup_summary_line">%1$s · %2$d pins · %3$d shortcuts · %4$d hidden</string>
+    <string name="backup_export">Export configuration</string>
+    <string name="backup_import">Import configuration</string>
+    <string name="notice_backup_exported">Configuration exported</string>
+    <string name="notice_backup_restored">Configuration restored</string>
+    <string name="notice_backup_failed">Backup failed</string>
+
+    <string name="search_contact_kind">Contact</string>
+    <string name="search_contact_call">Call</string>
+    <string name="search_contact_sms">SMS</string>
+    <string name="search_calc_copied">Copied %1$s</string>
+
     <plurals name="app_count">
         <item quantity="one">%d app</item>
         <item quantity="other">%d apps</item>
